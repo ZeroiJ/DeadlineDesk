@@ -157,6 +157,9 @@ docs/api.md          API documentation
 docs/setup.md        Setup, frontend integration, deployment
 docs/date-verification.md  Date rules + verified test-case tables
 docs/architecture.md Pipeline diagram
+Dockerfile           Backend container (Render / Railway)
+render.yaml          Render Blueprint (free plan, health check /api/health)
+.github/PULL_REQUEST_TEMPLATE.md  PR checklist for frontend work
 ```
 
 ## Fireworks Nexus integration

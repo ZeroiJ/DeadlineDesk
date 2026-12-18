@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: deadlinedesk-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: FIREWORKS_API_KEY
+        sync: false
+      - key: FIREWORKS_MODEL
+        value: auto
+      - key: FRONTEND_ORIGINS
+        value: "*"

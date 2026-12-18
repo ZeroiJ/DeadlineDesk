@@ -83,15 +83,55 @@ UI guidance (matches the demo script):
 
 ## 3. Deployment
 
-Backend (Render / Railway / Fly.io — any Python host):
+The repo ships a `Dockerfile` and a `render.yaml` blueprint, so the backend
+deploys to either free host with no build tweaks.
 
-- Build: `pip install -r backend/requirements.txt`
-- Start: `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`
-- Env: set `FIREWORKS_API_KEY` (and `FIREWORKS_MODEL=auto`) in the host's
-  secrets; set `FRONTEND_ORIGINS` to the deployed frontend URL in production.
+| Variable | Value on host |
+|---|---|
+| `FIREWORKS_API_KEY` | your key — set as a **secret** in the host dashboard, never in git |
+| `FIREWORKS_MODEL` | `auto` |
+| `FRONTEND_ORIGINS` | `*` while testing, then the deployed frontend URL |
 
-Frontend: Vite build (`npm run build`) to Vercel/Netlify/Cloudflare Pages,
-with `VITE_API_URL` pointing at the deployed backend.
+The container binds `0.0.0.0:$PORT` (falls back to `8000`) and exposes
+`/api/health` for health checks. Test the image locally with:
+
+```bash
+docker build -t deadlinedesk-api .
+docker run --rm -p 8000:8000 -e FIREWORKS_API_KEY="$FIREWORKS_API_KEY" deadlinedesk-api
+```
+
+### Render (free plan, Blueprint)
+
+1. Render dashboard → **New +** → **Blueprint** → connect
+   `ZeroiJ/DeadlineDesk` (branch `main`). Render reads `render.yaml`
+   (`deadlinedesk-api`, Docker, free plan, Singapore region).
+2. When prompted (or in the service → **Environment**), set
+   `FIREWORKS_API_KEY` — the blueprint marks it `sync: false`, so it is never
+   stored in git.
+3. Deploy, then check `https://<service>.onrender.com/api/health` →
+   `{"status":"ok","model_configured":true,"model":"auto"}`.
+4. **Free-tier caveat:** Render free web services spin down after ~15 min of
+   inactivity; the next request cold-starts in ~30–60 s. Before the demo, hit
+   `/api/health` a minute early to wake it (or run a periodic ping during the
+   demo window). `auto` mode still works even if the key/network fails.
+
+### Railway (free trial/credit)
+
+1. Railway dashboard → **New Project** → **Deploy from GitHub repo** →
+   `ZeroiJ/DeadlineDesk`. Railway auto-detects the `Dockerfile`.
+2. **Variables** → add `FIREWORKS_API_KEY` (secret), `FIREWORKS_MODEL=auto`,
+   `FRONTEND_ORIGINS=*`.
+3. **Settings → Networking → Generate Domain**; check
+   `https://<domain>/api/health`.
+4. Free plan is usage-credit based — check the remaining credit on demo day;
+   Railway usually has no cold-start sleep, so it's the safer live-demo target.
+
+### Frontend
+
+Vite build (`npm run build` → `dist/`) to Vercel / Netlify / Cloudflare Pages,
+with `VITE_API_URL` pointing at the deployed backend URL (e.g. the Railway or
+Render domain). Once the frontend URL is known, set `FRONTEND_ORIGINS` on the
+backend to that origin and redeploy.
 
 Demo-day tip: if the venue network or the API key fails, the product still
 works — `auto` mode falls back offline and labels itself. That's the point of
