@@ -27,3 +27,7 @@ frontend/dist/
 .idea/
 .vscode/
 *.swp
+
+# Internal team logs — kept local, never public
+HACKATHON.md
+HANDOFF.md
