@@ -35,7 +35,7 @@ _MONTH_RE = (
 # Order matters only within the same start position; candidates are sorted by
 # position so the earliest date mentioned in the line wins.
 _ISO_RE = re.compile(r"\b(20\d{2})[-/.](\d{1,2})[-/.](\d{1,2})\b")
-_DMY_RE = re.compile(r"\b(\d{1,2})[/-](\d{1,2})[/-](20\d{2}|\d{2})\b")
+_DMY_RE = re.compile(r"\b(\d{1,2})[/.-](\d{1,2})[/.-](20\d{2}|\d{2})\b")
 # Date ranges: "18-20 Dec" / "18 to 20 December" -> deadline is the end date.
 _DM_RANGE_RE = re.compile(
     rf"\b(\d{{1,2}})(?:st|nd|rd|th)?\s*(?:-|–|to)\s*(\d{{1,2}})(?:st|nd|rd|th)?\s+"

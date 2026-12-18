@@ -59,7 +59,7 @@ local use; `.env` is git-ignored.
 ## Tests
 
 ```bash
-.venv/bin/pytest -q
+.venv/bin/pytest -q          # 56 tests
 ```
 
 ## Example input → output
@@ -120,6 +120,17 @@ Endpoints:
 - `GET /api/samples` — demo notices for the UI
 - `POST /api/extract` — `{text, today?, mode?}` → structured tasks JSON
 
+## Setup, testing & verification
+
+- [docs/setup.md](docs/setup.md) — backend setup, env vars, frontend
+  integration guide (fetch example + UI guidance), deployment.
+- [docs/date-verification.md](docs/date-verification.md) — date rules and the
+  verified test-case tables (explicit dates, vague phrases, past dates, model
+  safety nets).
+- `scripts/test_extraction.py` — extraction harness: prints a per-task
+  verification table; `--live` adds a Fireworks `auto` pass and an
+  offline-vs-model agreement report (12/12 lines agreed on 2026-12-18).
+
 ## How it works
 
 See [docs/architecture.md](docs/architecture.md) for the Mermaid pipeline
@@ -140,8 +151,11 @@ backend/
   requirements.txt
 frontend/            React + Vite app (Member 2)
 samples/notices.txt  Synthetic demo notices
+scripts/test_extraction.py  Extraction harness (offline + optional --live agreement report)
 tests/               pytest suite
 docs/api.md          API documentation
+docs/setup.md        Setup, frontend integration, deployment
+docs/date-verification.md  Date rules + verified test-case tables
 docs/architecture.md Pipeline diagram
 ```
 
@@ -168,6 +182,9 @@ docs/architecture.md Pipeline diagram
 - [x] FastAPI backend + API contract (`docs/api.md`)
 - [x] Fireworks `auto` extraction (live-tested) + offline fallback
 - [x] Task extraction, dedupe/merge, ambiguous-date flags, validation
-- [x] 44 tests passing
+- [x] 56 tests passing
+- [x] Extraction testing + date-accuracy verification
+  (`scripts/test_extraction.py`, `docs/date-verification.md`; live agreement 12/12)
+- [x] API + setup documentation (`docs/api.md`, `docs/setup.md`)
 - [ ] React/Vite frontend connected (Member 2)
 - [ ] Deployed public URL + demo video + Nexus evidence (both members)

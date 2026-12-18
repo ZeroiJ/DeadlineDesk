@@ -12,10 +12,14 @@ TODAY = date(2026, 12, 18)
     [
         ("History essay due 2027-01-05", "2027-01-05"),
         ("Submit form on 20/12/2026", "2026-12-20"),
+        ("Submit form on 20-12-2026", "2026-12-20"),
+        ("Submit form on 20.12.2026", "2026-12-20"),
         ("Chemistry exam on 22 December 2026", "2026-12-22"),
         ("Economics quiz on Dec 24", "2026-12-24"),
         ("Fest registration ends 18-20 December", "2026-12-20"),
         ("Last date is 20th Dec", "2026-12-20"),
+        ("Assignment due 24th December", "2026-12-24"),
+        ("Unit test on the 5th of January 2027", "2027-01-05"),
     ],
 )
 def test_explicit_dates_resolve(line, expected):
@@ -56,6 +60,25 @@ def test_past_yearless_date_is_flagged_not_rolled_forward():
     assert "passed" in (info.ambiguity_reason or "")
 
 
+def test_earliest_date_in_line_wins_offline():
+    info = resolve_deadline("Exam on 20 Dec and lab report due 22 Dec, both compulsory", TODAY)
+    assert info.status == "resolved"
+    assert info.deadline == "2026-12-20"
+
+
+def test_explicit_date_beats_vague_phrase_in_same_line():
+    info = resolve_deadline("Assignment due tomorrow, hard deadline 20 Dec", TODAY)
+    assert info.status == "resolved"
+    assert info.deadline == "2026-12-20"
+
+
+def test_invalid_calendar_date_is_not_resolved():
+    info = resolve_deadline("Fees due 31/02/2026", TODAY)
+    assert info.status == "missing"
+    assert info.deadline is None
+    assert info.needs_confirmation is True
+
+
 def test_missing_deadline():
     info = resolve_deadline("Please bring your notebooks to class", TODAY)
     assert info.status == "missing"
@@ -71,6 +94,8 @@ def test_missing_deadline():
         ("viva at 12 pm", "12:00"),
         ("class at 12 am", "00:00"),
         ("meeting at 14:30", "14:30"),
+        ("upload by 11:59 pm", "23:59"),
+        ("submit by 9am", "09:00"),
         ("no time here", None),
     ],
 )

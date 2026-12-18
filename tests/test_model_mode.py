@@ -100,36 +100,118 @@ async def test_model_hallucinated_excerpt_is_dropped():
 
 
 @pytest.mark.anyio
-async def test_model_ungrounded_date_phrase_is_ignored():
-    text = "Submit assignment by 20.12.2026"  # format offline parser does not cover
+async def test_model_uncovered_date_format_accepted_when_grounded():
+    # "12/22" (US order, no year) is a format the offline parser does not
+    # cover; the model may resolve it only because the phrase is verbatim
+    # in the source and the ISO date is valid.
+    text = "Submit assignment by 12/22"
     client = make_client(
         [
             {
                 "title": "Submit assignment",
                 "subject": "Mathematics",
-                "deadline": "2026-12-20",
-                "deadline_text": "20.12.2026",
+                "deadline": "2026-12-22",
+                "deadline_text": "12/22",
                 "deadline_status": "resolved",
                 "source_index": 0,
-                "source_line": "Submit assignment by 20.12.2026",
-            },
-            {
-                "title": "Bogus",
-                "subject": "General",
-                "deadline": "2026-12-21",
-                "deadline_text": "21 Dec",  # not in source -> rejected as resolved
-                "deadline_status": "resolved",
-                "source_index": 0,
-                "source_line": "Submit assignment by 20.12.2026",
-            },
+                "source_line": "Submit assignment by 12/22",
+            }
         ]
     )
     drafts, mode, _, warnings = await extract(text, TODAY, mode="model", client=client)
     assert mode == "fireworks-auto"
     assert len(drafts) == 1
-    assert drafts[0].deadline == "2026-12-20"
+    assert drafts[0].deadline == "2026-12-22"
     assert drafts[0].deadline_status == "resolved"
-    assert any("not grounded" in w for w in warnings)
+    assert drafts[0].deadline_text == "12/22"
+    assert warnings == []
+
+
+@pytest.mark.anyio
+async def test_model_ungrounded_date_phrase_is_dropped():
+    text = "Bring your notebooks to class"  # no date anywhere
+    client = make_client(
+        [
+            {
+                "title": "Bogus dated task",
+                "subject": "General",
+                "deadline": "2026-12-21",
+                "deadline_text": "21 Dec",  # not in source -> hallucination
+                "deadline_status": "resolved",
+                "source_index": 0,
+                "source_line": "Bring your notebooks to class",
+            }
+        ]
+    )
+    with pytest.raises(FireworksError):
+        await extract(text, TODAY, mode="model", client=client)
+
+
+@pytest.mark.anyio
+async def test_model_split_tasks_on_one_line_get_their_own_dates():
+    text = "Chemistry exam on 20 Dec and lab report due 22 Dec, both compulsory"
+    client = make_client(
+        [
+            {
+                "title": "Chemistry exam",
+                "subject": "Chemistry",
+                "deadline": "2026-12-20",
+                "deadline_text": "20 Dec",
+                "deadline_status": "resolved",
+                "source_index": 0,
+                "source_line": text,
+            },
+            {
+                "title": "Chemistry lab report",
+                "subject": "Chemistry",
+                "deadline": "2026-12-22",
+                "deadline_text": "22 Dec",
+                "deadline_status": "resolved",
+                "source_index": 0,
+                "source_line": text,
+            },
+        ]
+    )
+    drafts, mode, _, warnings = await extract(text, TODAY, mode="model", client=client)
+    assert mode == "fireworks-auto"
+    assert warnings == []
+    by_title = {d.title: d for d in drafts}
+    assert by_title["Chemistry exam"].deadline == "2026-12-20"
+    assert by_title["Chemistry lab report"].deadline == "2026-12-22"
+
+
+@pytest.mark.anyio
+async def test_model_vague_task_phrase_beats_other_explicit_date_on_same_line():
+    # One line, two tasks: one dated, one vague. The model's verbatim
+    # deadline_text decides per task; the vague one must stay unresolved.
+    text = "Physics record due tomorrow; Physics seminar on 20 Dec"
+    client = make_client(
+        [
+            {
+                "title": "Submit Physics record",
+                "subject": "Physics",
+                "deadline": None,
+                "deadline_text": "tomorrow",
+                "deadline_status": "ambiguous",
+                "source_index": 0,
+                "source_line": text,
+            },
+            {
+                "title": "Attend Physics seminar",
+                "subject": "Physics",
+                "deadline": "2026-12-20",
+                "deadline_text": "20 Dec",
+                "deadline_status": "resolved",
+                "source_index": 0,
+                "source_line": text,
+            },
+        ]
+    )
+    drafts, _, _, _ = await extract(text, TODAY, mode="model", client=client)
+    by_title = {d.title: d for d in drafts}
+    assert by_title["Submit Physics record"].deadline_status == "ambiguous"
+    assert by_title["Submit Physics record"].deadline is None
+    assert by_title["Attend Physics seminar"].deadline == "2026-12-20"
 
 
 @pytest.mark.anyio

@@ -10,7 +10,7 @@ import json
 import re
 from datetime import date
 
-from backend.dates import resolve_deadline
+from backend.dates import DeadlineInfo, resolve_deadline
 from backend.fireworks_client import FireworksClient, FireworksError
 from backend.models import TaskDraft
 
@@ -19,7 +19,7 @@ SUBJECT_KEYWORDS: dict[str, list[str]] = {
     "Physics": ["physics", "phy"],
     "Chemistry": ["chemistry", "chem"],
     "Biology": ["biology", "bio", "botany", "zoology"],
-    "English": ["english", "grammar", "essay", "literature"],
+    "English": ["english", "grammar", "literature"],
     "Hindi": ["hindi"],
     "Computer Science": ["computer science", "programming", "python", "java", "javascript", "dsa", "data structures", "dbms", "operating systems", "networks", "coding", "cs"],
     "Electronics": ["electronics", "circuits", "signals"],
@@ -188,6 +188,40 @@ def _reconcile_model_task(raw: dict, lines: list[tuple[int, str]], today: date, 
 
     # Deterministic safety net: our own parser is authoritative for dates.
     info = resolve_deadline(canonical_line, today)
+
+    model_status = str(raw.get("deadline_status") or "").strip().lower()
+    model_deadline = raw.get("deadline")
+    model_reason = raw.get("ambiguity_reason")
+    raw_deadline_text = raw.get("deadline_text")
+    excerpt = raw_deadline_text.strip() if isinstance(raw_deadline_text, str) else ""
+    excerpt_grounded = bool(excerpt) and _excerpt_in_source(excerpt, canonical_line)
+
+    if excerpt_grounded:
+        # The model says THIS task's deadline is stated by this phrase.
+        # Resolve the phrase itself so split tasks on one line can carry
+        # different dates (e.g. "exam on 20 Dec, report due 22 Dec").
+        excerpt_info = resolve_deadline(excerpt, today)
+        if excerpt_info.status in ("resolved", "past"):
+            info = DeadlineInfo(
+                status=excerpt_info.status,
+                deadline=excerpt_info.deadline,
+                deadline_text=excerpt,
+                deadline_time=info.deadline_time or excerpt_info.deadline_time,
+                ambiguity_reason=excerpt_info.ambiguity_reason,
+            )
+        elif excerpt_info.status == "ambiguous":
+            info = DeadlineInfo(
+                status="ambiguous",
+                deadline=None,
+                deadline_text=excerpt,
+                deadline_time=info.deadline_time,
+                ambiguity_reason=(
+                    model_reason.strip()
+                    if isinstance(model_reason, str) and model_reason.strip()
+                    else excerpt_info.ambiguity_reason
+                ),
+            )
+
     status = info.status
     deadline = info.deadline
     deadline_text = info.deadline_text
@@ -195,21 +229,17 @@ def _reconcile_model_task(raw: dict, lines: list[tuple[int, str]], today: date, 
     needs_confirmation = info.needs_confirmation
 
     if status == "missing":
-        model_status = str(raw.get("deadline_status") or "").strip().lower()
-        model_deadline = raw.get("deadline")
-        model_deadline_text = raw.get("deadline_text")
-        model_reason = raw.get("ambiguity_reason")
-
-        if model_status == "resolved" and isinstance(model_deadline, str) and isinstance(model_deadline_text, str):
-            # Accept only if the verbatim date phrase really appears in the
-            # source line and the ISO date is a valid calendar date.
+        if model_status == "resolved" and isinstance(model_deadline, str):
+            # Date format our parser does not cover: accept only if the
+            # verbatim date phrase really appears in the source line and the
+            # ISO date is a valid calendar date.
             try:
                 parsed = date.fromisoformat(model_deadline)
             except ValueError:
                 parsed = None
-            if parsed and _excerpt_in_source(model_deadline_text, canonical_line):
+            if parsed and excerpt_grounded:
                 deadline = parsed.isoformat()
-                deadline_text = model_deadline_text.strip()
+                deadline_text = excerpt
                 if parsed < today:
                     status = "past"
                     needs_confirmation = True
@@ -229,7 +259,7 @@ def _reconcile_model_task(raw: dict, lines: list[tuple[int, str]], today: date, 
         elif model_status == "ambiguous":
             status = "ambiguous"
             deadline = None
-            deadline_text = model_deadline_text.strip() if isinstance(model_deadline_text, str) else None
+            deadline_text = excerpt or None
             needs_confirmation = True
             ambiguity_reason = (
                 model_reason.strip()
