@@ -13,8 +13,9 @@ npm run build    # production bundle in dist/
 npm run check    # assert-based self-check for export/filter helpers
 ```
 
-The API base defaults to `https://deadlinedesk-api.onrender.com`. Override it
-with `VITE_API_BASE_URL` (see `.env.example`; never commit `.env`).
+The API base defaults to `https://deadlinedesk-api-ts.zeroij.workers.dev`
+(Cloudflare Worker, always-on). Override it with `VITE_API_BASE_URL`
+(see `.env.example`; never commit `.env`).
 
 ## Features
 

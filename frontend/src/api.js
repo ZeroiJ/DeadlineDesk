@@ -1,5 +1,5 @@
 export const API_BASE = (
-  import.meta.env.VITE_API_BASE_URL || "https://deadlinedesk-api.onrender.com"
+  import.meta.env.VITE_API_BASE_URL || "https://deadlinedesk-api-ts.zeroij.workers.dev"
 ).replace(/\/+$/, "");
 
 async function request(path, { timeoutMs = 60000, ...options } = {}) {
