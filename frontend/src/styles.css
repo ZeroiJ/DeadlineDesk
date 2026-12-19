@@ -32,7 +32,7 @@
   --white: #ffffff;
   --tint: rgba(19, 19, 186, 0.07);
   --tint-strong: rgba(19, 19, 186, 0.13);
-  --muted: rgba(19, 19, 186, 0.66);
+  --muted: rgba(19, 19, 186, 0.75);
   --dash: 1px dashed var(--blue);
   --font: "OpenMono", ui-monospace, monospace;
 }
@@ -187,7 +187,7 @@ main {
 /* ---------- Cards & buttons ---------- */
 
 .card {
-  border: var(--dash);
+  border: 1px solid var(--blue);
   border-radius: 6px;
   padding: clamp(16px, 3vw, 24px);
   background: var(--white);
@@ -226,6 +226,7 @@ textarea {
   display: block;
   width: 100%;
   min-height: 176px;
+  max-height: 380px;
   resize: vertical;
   padding: 14px;
   border: var(--dash);
@@ -316,7 +317,21 @@ input:focus {
 .btn-secondary {
   background: var(--white);
   color: var(--blue);
-  border: var(--dash);
+  border: 1px solid var(--blue);
+}
+
+.btn-quiet {
+  color: var(--muted);
+  border-color: var(--muted);
+  padding-left: 12px;
+  padding-right: 12px;
+  font-weight: 500;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  color: var(--blue);
+  border-color: var(--blue);
+  background: var(--tint);
 }
 
 .btn-secondary:hover:not(:disabled) {
@@ -326,7 +341,7 @@ input:focus {
 .btn:disabled {
   background: var(--tint);
   color: var(--muted);
-  border: var(--dash);
+  border: 1px solid var(--blue);
   opacity: 1;
 }
 
@@ -339,7 +354,7 @@ input:focus {
 .inline-error {
   margin: 12px 0 0;
   padding: 10px 12px;
-  border: var(--dash);
+  border: 1px solid var(--blue);
   border-radius: 4px;
   background: var(--tint);
   font-size: 13px;
@@ -369,6 +384,10 @@ input:focus {
 
 .error-box {
   background: var(--tint);
+}
+
+.state-sub {
+  font-size: 12px;
 }
 
 /* ---------- Results ---------- */
@@ -417,7 +436,7 @@ input:focus {
   gap: 6px;
   padding: 6px 11px;
   min-height: 34px;
-  border: var(--dash);
+  border: 1px solid var(--blue);
   border-radius: 999px;
   background: var(--white);
   color: var(--blue);
@@ -451,7 +470,7 @@ input:focus {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 16px 20px;
-  border: var(--dash);
+  border: 1px solid var(--blue);
   border-radius: 6px;
   padding: clamp(14px, 2.5vw, 20px);
   background: var(--white);
@@ -479,7 +498,7 @@ input:focus {
   padding: 2px 8px;
   border: 1px solid var(--blue);
   border-radius: 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
@@ -487,7 +506,7 @@ input:focus {
 }
 
 .tag-subject {
-  border-style: dashed;
+  border-style: solid;
 }
 
 .tag-priority-high {
@@ -503,11 +522,11 @@ input:focus {
   background: var(--white);
 }
 
+.tag-unknown,
 .tag-priority-unknown,
 .tag-status-ambiguous,
 .tag-status-missing,
 .tag-status-past {
-  border-style: dashed;
   background: var(--tint);
 }
 
@@ -527,11 +546,24 @@ input:focus {
   margin-bottom: 10px;
 }
 
+.deadline-date-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
 .deadline-date {
   font-size: clamp(18px, 2.4vw, 22px);
   font-weight: 700;
   letter-spacing: -0.01em;
   line-height: 1.2;
+}
+
+.deadline-rel {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
 }
 
 .deadline-raw {
@@ -584,8 +616,8 @@ input:focus {
 .source-line {
   margin: 10px 0 0;
   padding-top: 10px;
-  border-top: var(--dash);
-  font-size: 12px;
+  border-top: 1px solid var(--blue);
+  font-size: 12.5px;
   line-height: 1.6;
   color: var(--muted);
   overflow-wrap: anywhere;
@@ -642,7 +674,7 @@ input:focus {
   margin: 8px 0 0;
   padding: 8px 10px;
   list-style: none;
-  border-left: var(--dash);
+  border-left: 1px solid var(--blue);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -659,7 +691,7 @@ input:focus {
 }
 
 .done-btn {
-  min-height: 38px;
+  min-height: 44px;
   padding: 6px 12px;
   font-size: 12px;
   white-space: nowrap;
@@ -691,7 +723,7 @@ input:focus {
   margin: 12px 0 0;
   padding: 10px 12px;
   list-style: none;
-  border: var(--dash);
+  border: 1px solid var(--blue);
   border-radius: 4px;
   background: var(--tint);
   display: flex;

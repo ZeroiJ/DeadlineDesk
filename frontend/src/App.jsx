@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { extractNotices, getHealth, getSamples } from "./api.js";
 import {
   download,
@@ -6,6 +6,7 @@ import {
   localToday,
   matchesFilter,
   priorityLabel,
+  relativeDeadline,
   taskKey,
   toCSV,
   toMarkdown,
@@ -38,12 +39,16 @@ function healthLabel(health) {
   return `api · ${d.status || "ok"} · ${model}`;
 }
 
-function DeadlineBlock({ task }) {
+function DeadlineBlock({ task, today }) {
   const explicit = task.deadline_status === "resolved" || task.deadline_status === "past";
   if (explicit) {
+    const rel = relativeDeadline(task.deadline, today);
     return (
       <div className="deadline">
-        <div className="deadline-date">{task.deadline}</div>
+        <div className="deadline-date-row">
+          <span className="deadline-date">{task.deadline}</span>
+          {rel && <span className="deadline-rel">{rel}</span>}
+        </div>
         <div className="deadline-meta">
           {task.deadline_time ? `at ${task.deadline_time}` : "time not stated"}
           {task.deadline_text ? ` · “${task.deadline_text}”` : ""}
@@ -55,14 +60,12 @@ function DeadlineBlock({ task }) {
   return (
     <div className="deadline">
       <div className="deadline-raw">{task.deadline_text ? `“${task.deadline_text}”` : "no date found"}</div>
-      <div className="deadline-meta">
-        {task.deadline_time ? `time stated: ${task.deadline_time}` : "no confirmed date"}
-      </div>
+      {task.deadline_time && <div className="deadline-meta">time stated: {task.deadline_time}</div>}
     </div>
   );
 }
 
-function TaskCard({ task, done, onToggleDone }) {
+function TaskCard({ task, today, done, onToggleDone }) {
   const status = task.deadline_status;
   const confirmReason =
     task.ambiguity_reason ||
@@ -79,14 +82,14 @@ function TaskCard({ task, done, onToggleDone }) {
         <div className="task-tags">
           <span className="tag tag-subject">{task.subject}</span>
           <span className={`tag tag-priority tag-${task.priority}`}>{priorityLabel(task.priority)}</span>
-          <span className={`tag tag-status tag-status-${status}`}>
-            {status === "resolved" ? "confirmed" : status}
-          </span>
+          {status !== "resolved" && (
+            <span className={`tag tag-status tag-status-${status}`}>{status}</span>
+          )}
         </div>
 
         <h3 className="task-title">{task.title}</h3>
 
-        <DeadlineBlock task={task} />
+        <DeadlineBlock task={task} today={today} />
 
         {task.needs_confirmation && (
           <div className="confirm-block" role="note">
@@ -140,6 +143,16 @@ export default function App() {
   const [doneMap, setDoneMap] = useState(loadDone);
   const [samplesLoading, setSamplesLoading] = useState(false);
   const [samplesError, setSamplesError] = useState("");
+  const textareaRef = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    const full = el.scrollHeight + 2;
+    el.style.height = `${Math.min(full, 380)}px`;
+    el.style.overflowY = full > 380 ? "auto" : "hidden";
+  }, [text]);
 
   const checkHealth = useCallback(async () => {
     setHealth({ state: "checking", data: null });
@@ -261,6 +274,7 @@ export default function App() {
           </label>
           <textarea
             id="notices"
+            ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder={"Paste WhatsApp / Telegram / email notices here…\ne.g. Maths assignment due 20 Dec, submit by 5 pm"}
@@ -280,6 +294,17 @@ export default function App() {
               />
             </div>
             <div className="paste-actions">
+              <button
+                type="button"
+                className="btn btn-secondary btn-quiet"
+                onClick={() => {
+                  setText("");
+                  setError("");
+                }}
+                disabled={loading || !text}
+              >
+                Clear
+              </button>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -309,6 +334,9 @@ export default function App() {
           <div className="card state-box error-box" role="alert">
             <div className="state-title">⚠ {result ? "Extraction failed" : "Couldn't extract deadlines"}</div>
             <p>{error}</p>
+            {!error.startsWith("Paste at least") && (
+              <p className="muted">The server may still be waking up — wait a few seconds and try again.</p>
+            )}
             <button type="button" className="btn btn-secondary" onClick={() => extract()}>
               Try again
             </button>
@@ -319,6 +347,7 @@ export default function App() {
           <div className="card state-box" aria-live="polite">
             <div className="state-title">Reading notices…</div>
             <p className="muted">Resolving explicit dates, flagging vague ones, merging duplicates.</p>
+            <p className="muted state-sub">waking the server — the first request can take up to a minute.</p>
           </div>
         )}
 
@@ -337,8 +366,7 @@ export default function App() {
               <div className="summary-line">
                 <strong>{tasks.length}</strong> task{tasks.length === 1 ? "" : "s"} ·{" "}
                 <strong>{result.duplicates_merged ?? 0}</strong> duplicate
-                {(result.duplicates_merged ?? 0) === 1 ? "" : "s"} merged · mode{" "}
-                <strong>{result.mode}</strong>
+                {(result.duplicates_merged ?? 0) === 1 ? "" : "s"} merged
               </div>
               <div className="summary-actions">
                 <button type="button" className="btn btn-secondary btn-sm" onClick={exportCSV}>
@@ -377,7 +405,13 @@ export default function App() {
             ) : (
               <div className="task-list">
                 {visibleTasks.map((t) => (
-                  <TaskCard key={t.id} task={t} done={isDone(t, doneMap)} onToggleDone={toggleDone} />
+                  <TaskCard
+                    key={t.id}
+                    task={t}
+                    today={result.today || today}
+                    done={isDone(t, doneMap)}
+                    onToggleDone={toggleDone}
+                  />
                 ))}
               </div>
             )}

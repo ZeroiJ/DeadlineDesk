@@ -30,7 +30,24 @@ export function priorityLabel(priority) {
   if (priority === "high" || priority === "medium" || priority === "low") {
     return `${priority} priority`;
   }
-  return "priority unknown";
+  return "no priority";
+}
+
+export function relativeDeadline(deadline, today) {
+  if (!deadline || !today) return "";
+  const parse = (s) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+  };
+  const due = parse(deadline);
+  const ref = parse(today);
+  if (Number.isNaN(due) || Number.isNaN(ref)) return "";
+  const days = Math.round((due - ref) / 86400000);
+  if (days === 0) return "today";
+  if (days === 1) return "tomorrow";
+  if (days > 1) return `in ${days} days`;
+  const n = Math.abs(days);
+  return `overdue ${n} day${n === 1 ? "" : "s"}`;
 }
 
 export function csvEscape(value) {

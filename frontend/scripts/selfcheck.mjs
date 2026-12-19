@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
-import { csvEscape, localToday, matchesFilter, taskKey, toCSV, toMarkdown } from "../src/lib.js";
+import {
+  csvEscape,
+  localToday,
+  matchesFilter,
+  priorityLabel,
+  relativeDeadline,
+  taskKey,
+  toCSV,
+  toMarkdown,
+} from "../src/lib.js";
 
 assert.equal(localToday(new Date(2026, 11, 19, 23, 30)), "2026-12-19");
+assert.equal(priorityLabel("unknown"), "no priority");
+assert.equal(relativeDeadline("2026-12-19", "2026-12-19"), "today");
+assert.equal(relativeDeadline("2026-12-20", "2026-12-19"), "tomorrow");
+assert.equal(relativeDeadline("2026-12-24", "2026-12-19"), "in 5 days");
+assert.equal(relativeDeadline("2026-12-15", "2026-12-19"), "overdue 4 days");
+assert.equal(relativeDeadline("2026-12-18", "2026-12-19"), "overdue 1 day");
+assert.equal(relativeDeadline("2026-12-19", ""), "");
 assert.equal(csvEscape('a,"b"'), '"a,""b"""');
 assert.equal(csvEscape("plain"), "plain");
 
