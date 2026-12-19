@@ -13,6 +13,9 @@ import httpx
 
 DEFAULT_BASE_URL = "https://api.fireworks.ai/inference/v1"
 DEFAULT_MODEL = "auto"
+# `auto` may route to a reasoning model; reasoning tokens count against
+# max_tokens, so leave headroom or content comes back empty.
+DEFAULT_MAX_TOKENS = 16384
 
 
 class FireworksError(RuntimeError):
@@ -31,6 +34,10 @@ class FireworksClient:
         self.api_key = (api_key if api_key is not None else os.getenv("FIREWORKS_API_KEY", "")).strip()
         self.model = (model or os.getenv("FIREWORKS_MODEL") or DEFAULT_MODEL).strip()
         self.base_url = (base_url or os.getenv("FIREWORKS_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
+        try:
+            self.max_tokens = int(os.getenv("FIREWORKS_MAX_TOKENS", str(DEFAULT_MAX_TOKENS)))
+        except ValueError:
+            self.max_tokens = DEFAULT_MAX_TOKENS
         self.timeout = timeout
         self.transport = transport
 
@@ -50,7 +57,7 @@ class FireworksClient:
                 {"role": "user", "content": user_prompt},
             ],
             "temperature": 0,
-            "max_tokens": 4096,
+            "max_tokens": self.max_tokens,
             "response_format": {"type": "json_object"},
         }
         headers = {

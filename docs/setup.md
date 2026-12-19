@@ -31,6 +31,7 @@ uv pip install --python .venv/bin/python -r requirements-dev.txt
 | `FIREWORKS_API_KEY` | — | Enables live AI mode. **Server-side only; never commit or expose.** |
 | `FIREWORKS_MODEL` | `auto` | Fireworks model id (Nexus auto router). |
 | `FIREWORKS_BASE_URL` | `https://api.fireworks.ai/inference/v1` | Override only for a compatible proxy. |
+| `FIREWORKS_MAX_TOKENS` | `16384` | Output budget; `auto` may route to reasoning models whose reasoning tokens count here. |
 | `FRONTEND_ORIGINS` | `*` | Comma-separated CORS origins for the browser app. |
 
 Without `FIREWORKS_API_KEY` the API still works: `mode: "auto"` silently uses

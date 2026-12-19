@@ -88,11 +88,17 @@ Each returns `needs_confirmation: true` and a reason quoting the phrase, e.g.:
 
 ## Live verification record
 
-- **2026-12-18** — Fireworks `auto` (model id `auto`) over
-  `samples/notices.txt` (14 notices): 12 tasks, 2 duplicates merged,
-  6 ambiguous / 1 past / 5 resolved, and **12/12 source-line agreement** with
-  the offline reference on `(deadline_status, deadline)`. No vague phrase was
-  resolved to a date.
+- **2026-12-18** — Fireworks `auto` (model id `auto`) over the expanded
+  `samples/notices.txt` (32 notices): offline reference 29 tasks (3 duplicates
+  merged; 17 resolved / 1 past / 11 ambiguous). Live model run split
+  multi-deadline lines into separate tasks (34 tasks, 3 merged) and agreed on
+  **28/29 source lines** on `(deadline_status, deadline)`; the single
+  mismatch was a non-actionable "test postponed, date informed soon" notice
+  the model dropped. No vague phrase was resolved to a date.
+- Found and fixed during this run: `auto` can route to a reasoning model whose
+  reasoning tokens count against `max_tokens`; the default was raised
+  4096 → 16384 (`FIREWORKS_MAX_TOKENS`) so larger notice batches return JSON
+  instead of empty content.
 
 ## Assumptions (documented, deliberate)
 

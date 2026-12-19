@@ -18,7 +18,7 @@ SUBJECT_KEYWORDS: dict[str, list[str]] = {
     "Mathematics": ["maths", "math", "mathematics", "algebra", "calculus", "geometry", "trigonometry"],
     "Physics": ["physics", "phy"],
     "Chemistry": ["chemistry", "chem"],
-    "Biology": ["biology", "bio", "botany", "zoology"],
+    "Biology": ["biology", "botany", "zoology"],
     "English": ["english", "grammar", "literature"],
     "Hindi": ["hindi"],
     "Computer Science": ["computer science", "programming", "python", "java", "javascript", "dsa", "data structures", "dbms", "operating systems", "networks", "coding", "cs"],

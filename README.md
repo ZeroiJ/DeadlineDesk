@@ -5,7 +5,8 @@ deduplicated, deadline-sorted action list — with the source line for every ite
 and vague dates flagged instead of guessed.
 
 Built during the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026) with
-**Fireworks Nexus**.
+**Fireworks Nexus**. Backend is live at
+`https://deadlinedesk-api.onrender.com`.
 
 ## What it does
 
@@ -29,8 +30,9 @@ Built during the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026) with
 |-------|-------|
 | Backend | Python 3.9+, FastAPI, Pydantic v2, httpx, Uvicorn |
 | Runtime AI | Fireworks API, model `auto`, key server-side in env only |
-| Frontend | React + Vite (owned by Member 2 — in progress) |
-| Tests | pytest (44 tests, offline + mocked Fireworks transport) |
+| Frontend | React + Vite (white + blue OpenMono UI; running locally, deploy pending) |
+| Storage | No database — stateless backend; done ticks in browser `localStorage` |
+| Tests | pytest (56 tests, offline + mocked Fireworks transport) |
 
 ## Run the backend
 
@@ -129,14 +131,75 @@ Endpoints:
   safety nets).
 - `scripts/test_extraction.py` — extraction harness: prints a per-task
   verification table; `--live` adds a Fireworks `auto` pass and an
-  offline-vs-model agreement report (12/12 lines agreed on 2026-12-18).
+  offline-vs-model agreement report (28/29 lines agreed on the 32-notice
+  sample; model split multi-deadline lines into separate tasks).
 
-## How it works
+## How messy notices become clean tasks — and where they are stored
 
-See [docs/architecture.md](docs/architecture.md) for the Mermaid pipeline
-diagram. Key safety property: `backend/dates.py` is the authoritative date
-resolver; LLM output is excerpt-validated and can never turn a vague phrase
-into a guessed calendar date.
+```mermaid
+flowchart TD
+    subgraph INPUT["1 · Messy input (browser only)"]
+        A["Student pastes WhatsApp / Telegram / email notices"]
+    end
+
+    subgraph BACKEND["2 · FastAPI backend (stateless — nothing stored)"]
+        B["Split into notice lines"]
+        C{"Extraction mode"}
+        D["Fireworks auto<br/>strict JSON, excerpt-checked"]
+        E["Offline heuristic fallback"]
+        F["Deterministic validation<br/>verbatim source line · dates parsed in code<br/>vague phrases flagged, never guessed"]
+        G["Dedupe + merge sources<br/>priority + sort"]
+    end
+
+    subgraph OUTPUT["3 · Clean result"]
+        H["JSON: tasks[] + duplicates_merged + warnings"]
+        I["Task cards, filters, confirm flags<br/>source line per item · CSV / Markdown export"]
+        J[("Browser localStorage<br/>deadlinedesk.done.v1 — done ticks only")]
+    end
+
+    A -->|POST /api/extract| B
+    B --> C
+    C -->|key set| D
+    C -->|no key or API failure| E
+    D --> F
+    E --> F
+    F --> G
+    G --> H
+    H --> I
+    I --> J
+```
+
+**The transformation (messy → good):**
+
+1. **Split** the pasted text into notice lines, keeping the original line
+   and its index.
+2. **Extract** with Fireworks `auto` (server-side key) or the labelled
+   offline fallback.
+3. **Validate** in code: the source excerpt must exist verbatim in the
+   notice; dates are parsed by `backend/dates.py`; `tomorrow`, `kaal`,
+   `next Friday`, `ASAP` etc. stay `deadline: null` with an
+   `ambiguity_reason` — the model can never turn a vague phrase into a
+   guessed calendar date.
+4. **Merge** duplicate forwards (`merged_sources` keeps every original line)
+   and **sort/score** tasks: resolved by date, then past, ambiguous,
+   missing; priority from days remaining.
+5. **Return** clean JSON for the UI to render as cards, filters and exports.
+
+**Where things are stored (no database):**
+
+- **Backend is stateless.** Pasted notices exist only in the request,
+  are processed in memory, and the JSON response is returned. The app
+  writes no notices to a database or disk, has no accounts, and stores
+  no uploads. This keeps the demo reliable and privacy-friendly.
+- **Browser only:** the current text, latest result and filter live in
+  React state; **done ticks** are saved in `localStorage` under
+  `deadlinedesk.done.v1` (per browser/device, so clearing site data resets
+  them). CSV and Markdown exports are generated client-side and
+  downloaded — nothing is sent back to the server.
+- **If persistence is needed later:** add a server database and move the
+  done state there; not needed for the hackathon MVP.
+
+Deeper pipeline notes: [docs/architecture.md](docs/architecture.md).
 
 ## Project structure
 
@@ -187,7 +250,9 @@ render.yaml          Render Blueprint (free plan, health check /api/health)
 - [x] Task extraction, dedupe/merge, ambiguous-date flags, validation
 - [x] 56 tests passing
 - [x] Extraction testing + date-accuracy verification
-  (`scripts/test_extraction.py`, `docs/date-verification.md`; live agreement 12/12)
+  (`scripts/test_extraction.py`, `docs/date-verification.md`; 32-notice
+  sample, 28/29 live line agreement)
 - [x] API + setup documentation (`docs/api.md`, `docs/setup.md`)
-- [ ] React/Vite frontend connected (Member 2)
-- [ ] Deployed public URL + demo video + Nexus evidence (both members)
+- [x] React/Vite frontend working locally against the deployed backend
+- [x] Backend deployed on Render (`https://deadlinedesk-api.onrender.com`)
+- [ ] Public frontend URL + demo video + Nexus evidence (both members)
