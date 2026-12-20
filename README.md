@@ -143,7 +143,7 @@ backend/               Python FastAPI reference implementation (parity / fallbac
 frontend/              React + Vite single-page app (deployed on Cloudflare)
   src/                 App.jsx, api.js, styles.css
   public/fonts/        Self-hosted OpenMono woff2 files
-docs/                  api.md, architecture.md, date-verification.md, setup.md
+docs/                  api.md, architecture.md, date-verification.md, setup.md, ui-references.md
 design-refs/           UI reference screenshots (Notion /product/dev)
 samples/notices.txt    Demo notice corpus (32 varied notices)
 scripts/               Python extraction harness (offline + optional --live report)
