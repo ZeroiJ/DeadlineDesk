@@ -1,534 +1,685 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { extractNotices, getHealth, getSamples } from "./api.js";
-import {
-  copyToClipboard,
-  download,
-  isDone,
-  localToday,
-  matchesFilter,
-  matchesSearch,
-  nextDeadline,
-  priorityLabel,
-  relativeDeadline,
-  taskKey,
-  toCSV,
-  toCleanList,
-  toICS,
-  toMarkdown,
-} from "./lib.js";
+﻿import { useEffect, useMemo, useRef, useState } from "react";
+import { extractDeadlines, getHealth, getSamples } from "./api.js";
 
-const DONE_KEY = "deadlinedesk.done.v1";
+const DONE_STORAGE_KEY = "deadlinedesk.done.v1";
 
 const FILTERS = [
   { id: "all", label: "All" },
-  { id: "confirm", label: "Needs confirmation" },
+  { id: "needs_confirmation", label: "Needs confirmation" },
   { id: "confirmed", label: "Confirmed" },
-  { id: "nodate", label: "No deadline" },
+  { id: "no_deadline", label: "No deadline" },
   { id: "done", label: "Done" },
 ];
 
-function loadDone() {
+function todayIso() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
+function parseIsoDate(value) {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (
+    date.getUTCFullYear() !== year ||
+    date.getUTCMonth() !== month - 1 ||
+    date.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+function formatIsoForDisplay(value) {
+  const date = parseIsoDate(value);
+  if (!date) return value || "No confirmed date";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(date);
+}
+
+function relativeDateLabel(deadline, referenceDay) {
+  const deadlineDate = parseIsoDate(deadline);
+  const referenceDate = parseIsoDate(referenceDay);
+  if (!deadlineDate || !referenceDate) return "No confirmed date";
+  const diffDays = Math.round((deadlineDate.getTime() - referenceDate.getTime()) / 86400000);
+  if (diffDays === 0) return "Today";
+  if (diffDays === 1) return "Tomorrow";
+  if (diffDays > 1) return `In ${diffDays} days`;
+  const overdueDays = Math.abs(diffDays);
+  return `Overdue ${overdueDays} day${overdueDays === 1 ? "" : "s"}`;
+}
+
+function isResolvedTask(task) {
+  return task.deadline_status === "resolved" && typeof task.deadline === "string";
+}
+
+function isNoDeadlineTask(task) {
+  return task.deadline_status === "missing" || task.deadline == null;
+}
+
+function statusLabel(status) {
+  const labels = {
+    resolved: "Resolved",
+    ambiguous: "Ambiguous",
+    missing: "Missing",
+    past: "Past",
+  };
+  return labels[status] || (status ? String(status) : "Unknown");
+}
+
+function priorityLabel(priority) {
+  if (!priority) return "Unknown";
+  return String(priority).charAt(0).toUpperCase() + String(priority).slice(1);
+}
+
+function taskStorageKey(task, index) {
+  const source = task.source_line || "";
+  const deadline = task.deadline || "";
+  const status = task.deadline_status || "";
+  return [task.id || "task", index, status, deadline, source].join("::");
+}
+
+function readDoneMap() {
   try {
-    const raw = JSON.parse(localStorage.getItem(DONE_KEY) || "{}");
-    return raw && typeof raw === "object" ? raw : {};
+    const raw = localStorage.getItem(DONE_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed;
   } catch {
     return {};
   }
 }
 
-function healthLabel(health) {
-  if (health.state === "checking") return "api · checking…";
-  if (health.state === "offline") return "api · offline";
-  const d = health.data || {};
-  const model = d.model_configured ? `fireworks ${d.model || "auto"}` : "offline fallback";
-  return `api · ${d.status || "ok"} · ${model}`;
+function writeDoneMap(map) {
+  localStorage.setItem(DONE_STORAGE_KEY, JSON.stringify(map));
 }
 
-function DeadlineBlock({ task, today }) {
-  const explicit = task.deadline_status === "resolved" || task.deadline_status === "past";
-  if (explicit) {
-    const rel = relativeDeadline(task.deadline, today);
-    return (
-      <div className="deadline">
-        <div className="deadline-date-row">
-          <span className="deadline-date">{task.deadline}</span>
-          {rel && <span className="deadline-rel">{rel}</span>}
-        </div>
-        <div className="deadline-meta">
-          {task.deadline_time ? `at ${task.deadline_time}` : "time not stated"}
-          {task.deadline_text ? ` · “${task.deadline_text}”` : ""}
-        </div>
-        {task.deadline_status === "past" && <span className="badge badge-past">PAST</span>}
-      </div>
-    );
+function csvEscape(value) {
+  const text = value == null ? "" : String(value);
+  if (/[",\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
   }
-  return (
-    <div className="deadline">
-      <div className="deadline-raw">{task.deadline_text ? `“${task.deadline_text}”` : "no date found"}</div>
-      {task.deadline_time && <div className="deadline-meta">time stated: {task.deadline_time}</div>}
-    </div>
-  );
+  return text;
 }
 
-function TaskCard({ task, today, done, onToggleDone }) {
-  const status = task.deadline_status;
-  const confirmReason =
-    task.ambiguity_reason ||
-    (status === "past"
-      ? "This date is before today — confirm it has not been rescheduled."
-      : status === "ambiguous"
-        ? "This date is vague — confirm with the sender."
-        : "No deadline found in this notice — confirm with the sender.");
-  const merged = task.merged_sources || [];
+function buildCsv(tasks, doneMap, referenceDay) {
+  const header = [
+    "Title",
+    "Subject",
+    "Priority",
+    "Deadline",
+    "Relative date",
+    "Status",
+    "Needs confirmation",
+    "Done",
+    "Ambiguity reason",
+    "Original source",
+    "Merged sources",
+  ];
 
-  return (
-    <article className={`task${done ? " task-done" : ""}`} aria-label={task.title}>
-      <div className="task-main">
-        <div className="task-tags">
-          <span className="tag tag-subject">{task.subject}</span>
-          <span className={`tag tag-priority tag-${task.priority}`}>{priorityLabel(task.priority)}</span>
-          {status !== "resolved" && (
-            <span className={`tag tag-status tag-status-${status}`}>{status}</span>
-          )}
-        </div>
+  const rows = tasks.map((entry) => {
+    const { task, index, key } = entry;
+    const done = Boolean(doneMap[key]);
+    const merged = Array.isArray(task.merged_sources)
+      ? task.merged_sources.map((source) => source.line).filter(Boolean).join(" | ")
+      : "";
+    return [
+      task.title || "",
+      task.subject || "",
+      priorityLabel(task.priority),
+      task.deadline || "",
+      isResolvedTask(task) || task.deadline_status === "past" ? relativeDateLabel(task.deadline, referenceDay) : "",
+      statusLabel(task.deadline_status),
+      task.needs_confirmation ? "Yes" : "No",
+      done ? "Yes" : "No",
+      task.ambiguity_reason || "",
+      task.source_line || "",
+      merged,
+    ].map(csvEscape);
+  });
 
-        <h3 className="task-title">{task.title}</h3>
+  return [header.map(csvEscape).join(","), ...rows.map((row) => row.join(","))].join("\n");
+}
 
-        <DeadlineBlock task={task} today={today} />
+function buildMarkdown(tasks, doneMap, referenceDay) {
+  const lines = [];
+  lines.push("# DeadlineDesk export");
+  lines.push("");
+  lines.push(`- Reference date: ${referenceDay || "Not set"}`);
+  lines.push(`- Exported tasks: ${tasks.length}`);
+  lines.push("");
 
-        {task.needs_confirmation && (
-          <div className="confirm-block" role="note">
-            <div className="confirm-head">⚠ Needs confirmation</div>
-            <p className="confirm-reason">{confirmReason}</p>
-          </div>
-        )}
+  tasks.forEach((entry, position) => {
+    const { task, key } = entry;
+    const done = Boolean(doneMap[key]);
+    const relative = isResolvedTask(task) || task.deadline_status === "past"
+      ? relativeDateLabel(task.deadline, referenceDay)
+      : "No confirmed date";
+    lines.push(`## ${position + 1}. ${task.title || "Untitled task"}`);
+    lines.push("");
+    lines.push(`- Done: ${done ? "Yes" : "No"}`);
+    lines.push(`- Subject: ${task.subject || "Not specified"}`);
+    lines.push(`- Priority: ${priorityLabel(task.priority)}`);
+    lines.push(`- Deadline: ${task.deadline || "No confirmed date"}`);
+    lines.push(`- Relative date: ${relative}`);
+    lines.push(`- Status: ${statusLabel(task.deadline_status)}`);
+    lines.push(`- Needs confirmation: ${task.needs_confirmation ? "Yes" : "No"}`);
+    if (task.deadline_text) {
+      lines.push(`- Date text from notice: ${task.deadline_text}`);
+    }
+    if (task.ambiguity_reason) {
+      lines.push(`- Why confirmation is needed: ${task.ambiguity_reason}`);
+    }
+    lines.push(`- Original source: ${task.source_line || "Not available"}`);
+    const merged = Array.isArray(task.merged_sources) ? task.merged_sources : [];
+    if (merged.length > 0) {
+      lines.push("- Duplicate source notices:");
+      merged.forEach((source) => {
+        const indexLabel = Number.isInteger(source.index) ? `#${source.index + 1}` : "source";
+        lines.push(`  - ${indexLabel}: ${source.line || ""}`);
+      });
+    }
+    lines.push("");
+  });
 
-        <p className="source-line">
-          <span className="source-idx">L{task.source_index + 1}</span> {task.source_line}
-        </p>
+  return lines.join("\n");
+}
 
-        {merged.length > 0 && (
-          <details className="merged">
-            <summary>
-              +{merged.length} duplicate notice{merged.length > 1 ? "s" : ""} merged
-            </summary>
-            <ul>
-              {merged.map((m) => (
-                <li key={`${m.index}-${m.line}`}>
-                  <span className="source-idx">L{m.index + 1}</span> {m.line}
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-      </div>
+function downloadFile(filename, content, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
 
-      <div className="task-side">
-        <button
-          type="button"
-          className={`btn btn-secondary done-btn${done ? " is-done" : ""}`}
-          aria-pressed={done}
-          onClick={() => onToggleDone(task)}
-        >
-          {done ? "✓ Done" : "Mark done"}
-        </button>
-      </div>
-    </article>
-  );
+function sourceCountLabel(task) {
+  const merged = Array.isArray(task.merged_sources) ? task.merged_sources.length : 0;
+  const total = 1 + merged;
+  return `${total} source${total === 1 ? "" : "s"}`;
 }
 
 export default function App() {
-  const [health, setHealth] = useState({ state: "checking", data: null });
-  const [text, setText] = useState("");
-  const [today, setToday] = useState(() => localToday());
+  const [noticeText, setNoticeText] = useState("");
+  const [today, setToday] = useState(todayIso);
+  const [health, setHealth] = useState({ status: "checking", message: "Checking API..." });
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [loadingSamples, setLoadingSamples] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
   const [result, setResult] = useState(null);
-  const [filter, setFilter] = useState("all");
-  const [doneMap, setDoneMap] = useState(loadDone);
-  const [samplesLoading, setSamplesLoading] = useState(false);
-  const [samplesError, setSamplesError] = useState("");
-  const [query, setQuery] = useState("");
-  const [copied, setCopied] = useState(false);
-  const textareaRef = useRef(null);
-  const copiedTimer = useRef(null);
+  const [activeFilter, setActiveFilter] = useState("all");
+  const [doneMap, setDoneMap] = useState(() => readDoneMap());
+  const [lastUpdated, setLastUpdated] = useState("");
+  const noticeInputRef = useRef(null);
 
-  useEffect(() => () => clearTimeout(copiedTimer.current), []);
+  useEffect(() => {
+    let active = true;
 
-  useLayoutEffect(() => {
-    const el = textareaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    const full = el.scrollHeight + 2;
-    el.style.height = `${Math.min(full, 380)}px`;
-    el.style.overflowY = full > 380 ? "auto" : "hidden";
-  }, [text]);
-
-  const checkHealth = useCallback(async () => {
-    setHealth({ state: "checking", data: null });
-    try {
-      const data = await getHealth();
-      setHealth({ state: "online", data });
-    } catch {
-      setHealth({ state: "offline", data: null });
+    async function loadHealth() {
+      setHealth({ status: "checking", message: "Checking API..." });
+      try {
+        const data = await getHealth();
+        if (!active) return;
+        const modeText = data && data.model_configured ? "model configured" : "offline fallback available";
+        setHealth({
+          status: "online",
+          message: `API online (${modeText})`,
+          detail: data,
+        });
+      } catch (error) {
+        if (!active) return;
+        setHealth({
+          status: "offline",
+          message: "API offline",
+          detail: error,
+        });
+      }
     }
+
+    loadHealth();
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
-    checkHealth();
-  }, [checkHealth]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(DONE_KEY, JSON.stringify(doneMap));
-    } catch {
-      // storage unavailable (private mode) — done state stays in memory
-    }
+    writeDoneMap(doneMap);
   }, [doneMap]);
 
-  const toggleDone = (task) => {
-    const key = taskKey(task);
-    setDoneMap((prev) => {
-      const next = { ...prev };
-      if (next[key]) delete next[key];
-      else next[key] = true;
-      return next;
-    });
-  };
+  useEffect(() => {
+    const textarea = noticeInputRef.current;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    const nextHeight = Math.min(textarea.scrollHeight, 380);
+    textarea.style.height = `${nextHeight}px`;
+  }, [noticeText]);
 
-  const loadSamples = async () => {
-    setSamplesLoading(true);
-    setSamplesError("");
+  const referenceDay = result && result.today ? result.today : today;
+
+  const taskEntries = useMemo(() => {
+    const tasks = result && Array.isArray(result.tasks) ? result.tasks : [];
+    return tasks.map((task, index) => ({
+      task,
+      index,
+      key: taskStorageKey(task, index),
+    }));
+  }, [result]);
+
+  const counts = useMemo(() => {
+    const summary = {
+      all: taskEntries.length,
+      needs_confirmation: 0,
+      confirmed: 0,
+      no_deadline: 0,
+      done: 0,
+    };
+
+    taskEntries.forEach((entry) => {
+      const { task, key } = entry;
+      const done = Boolean(doneMap[key]);
+      if (task.needs_confirmation) summary.needs_confirmation += 1;
+      if (!task.needs_confirmation && isResolvedTask(task)) summary.confirmed += 1;
+      if (isNoDeadlineTask(task)) summary.no_deadline += 1;
+      if (done) summary.done += 1;
+    });
+
+    return summary;
+  }, [taskEntries, doneMap]);
+
+  const visibleEntries = useMemo(() => {
+    return taskEntries.filter((entry) => {
+      const { task, key } = entry;
+      const done = Boolean(doneMap[key]);
+      switch (activeFilter) {
+        case "needs_confirmation":
+          return Boolean(task.needs_confirmation);
+        case "confirmed":
+          return !task.needs_confirmation && isResolvedTask(task);
+        case "no_deadline":
+          return isNoDeadlineTask(task);
+        case "done":
+          return done;
+        case "all":
+        default:
+          return true;
+      }
+    });
+  }, [taskEntries, activeFilter, doneMap]);
+
+  const hasResult = Boolean(result);
+  const apiOffline = health.status === "offline";
+  const showEmptyState = hasResult && !loading && !errorMessage && taskEntries.length === 0;
+  const showNoMatchState = hasResult && !loading && !errorMessage && taskEntries.length > 0 && visibleEntries.length === 0;
+
+  async function handleLoadSamples() {
+    setErrorMessage("");
+    setLoadingSamples(true);
     try {
       const data = await getSamples();
-      setText(data.text || "");
-      setError("");
-    } catch (err) {
-      setSamplesError(err.message || "Could not load sample notices.");
+      const text = data && typeof data.text === "string" ? data.text : "";
+      setNoticeText(text);
+    } catch (error) {
+      setErrorMessage(error.message || "Could not load sample notices.");
     } finally {
-      setSamplesLoading(false);
+      setLoadingSamples(false);
     }
-  };
+  }
 
-  const extract = async (e) => {
-    e?.preventDefault();
-    if (!text.trim()) {
-      setError("Paste at least one notice line first, or load the sample notices.");
+  async function handleExtract(event) {
+    event.preventDefault();
+    const trimmed = noticeText.trim();
+    if (!trimmed) {
+      setErrorMessage("Paste at least one notice before extracting deadlines.");
+      setResult(null);
       return;
     }
+
     setLoading(true);
-    setError("");
+    setErrorMessage("");
     try {
-      const data = await extractNotices(text, today || undefined);
+      const data = await extractDeadlines(noticeText, today);
       setResult(data);
-      setFilter("all");
-      setQuery("");
-      if (health.state !== "online") setHealth({ state: "online", data: health.data });
-    } catch (err) {
-      setError(err.message || "Extraction failed.");
-      if (/can't reach|too long to respond/i.test(err.message || "")) {
-        setHealth({ state: "offline", data: null });
+      setActiveFilter("all");
+      setLastUpdated(new Date().toLocaleString());
+      if (apiOffline) {
+        setHealth({ status: "online", message: "API online" });
+      }
+    } catch (error) {
+      setResult(null);
+      const detail = error.message ? ` ${error.message}` : "";
+      if (error.code === "NETWORK" || error.code === "TIMEOUT") {
+        setErrorMessage(
+          `Could not extract deadlines because the API is unavailable or still waking up. The server may take up to a minute to respond on its first request. Please try again.${detail}`
+        );
+        setHealth({ status: "offline", message: "API offline", detail: error });
+      } else {
+        setErrorMessage(
+          `Could not extract deadlines. The server may take up to a minute to wake up on its first request. Please try again.${detail}`
+        );
       }
     } finally {
       setLoading(false);
     }
-  };
+  }
 
-  const tasks = result?.tasks || [];
-  const visibleTasks = useMemo(
-    () => tasks.filter((t) => matchesFilter(t, filter, doneMap) && matchesSearch(t, query)),
-    [tasks, filter, doneMap, query],
-  );
-  const nextTask = useMemo(() => nextDeadline(tasks), [tasks]);
-  const resolvedCount = tasks.filter((t) => t.deadline_status === "resolved" && t.deadline).length;
+  function handleClear() {
+    setNoticeText("");
+    setErrorMessage("");
+    setResult(null);
+    setActiveFilter("all");
+  }
 
-  const counts = useMemo(() => {
-    const c = { all: tasks.length, confirm: 0, confirmed: 0, nodate: 0, done: 0 };
-    for (const t of tasks) {
-      if (t.needs_confirmation) c.confirm += 1;
-      else c.confirmed += 1;
-      if (t.deadline == null) c.nodate += 1;
-      if (isDone(t, doneMap)) c.done += 1;
-    }
-    return c;
-  }, [tasks, doneMap]);
+  function handleToggleDone(key) {
+    setDoneMap((current) => {
+      const next = { ...current };
+      if (next[key]) {
+        delete next[key];
+      } else {
+        next[key] = true;
+      }
+      return next;
+    });
+  }
 
-  const stamp = result?.today || today || localToday();
-  const exportCSV = () => result && download(`deadlinedesk-${stamp}.csv`, toCSV(result, doneMap), "text/csv;charset=utf-8");
-  const exportMD = () =>
-    result && download(`deadlinedesk-${stamp}.md`, toMarkdown(result, doneMap), "text/markdown;charset=utf-8");
-  const exportICS = () =>
-    result && download(`deadlinedesk-${stamp}.ics`, toICS(result, stamp), "text/calendar;charset=utf-8");
-  const copyList = async () => {
-    if (!result) return;
-    const ok = await copyToClipboard(toCleanList(result, stamp));
-    if (!ok) return;
-    setCopied(true);
-    clearTimeout(copiedTimer.current);
-    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
-  };
+  function handleExportCsv() {
+    const content = buildCsv(taskEntries, doneMap, referenceDay);
+    downloadFile("deadlinedesk-tasks.csv", content, "text/csv;charset=utf-8");
+  }
+
+  function handleExportMarkdown() {
+    const content = buildMarkdown(taskEntries, doneMap, referenceDay);
+    downloadFile("deadlinedesk-tasks.md", content, "text/markdown;charset=utf-8");
+  }
+
+  const warnings = result && Array.isArray(result.warnings) ? result.warnings : [];
+  const modeLabel = result && result.mode ? result.mode : "No extraction yet";
 
   return (
     <div className="page">
-      <header className="header">
-        <div className="header-top">
+      <header className="site-header">
+        <div className="brand-block">
+          <p className="panel-label">DeadlineDesk</p>
           <h1 className="wordmark">DeadlineDesk</h1>
-          <div className="api-status" aria-live="polite">
-            <span className={`dot${health.state === "online" ? " dot-on" : ""}`} aria-hidden="true" />
-            <span>{healthLabel(health)}</span>
-            {health.state === "offline" && (
-              <button type="button" className="link-btn" onClick={checkHealth}>
-                retry
-              </button>
-            )}
-          </div>
+          <p className="tagline">Messy college notices in. Clear, sorted deadlines out.</p>
         </div>
-        <p className="tagline">messy notices in, sorted deadlines out</p>
+        <div className="health" aria-live="polite">
+          <span className={`health-dot ${health.status === "online" ? "is-online" : health.status === "offline" ? "is-offline" : "is-checking"}`} aria-hidden="true" />
+          <span className="health-text">{health.message}</span>
+        </div>
       </header>
 
-      <main>
-        <form className="card paste-card" onSubmit={extract}>
-          <div className="card-label">
-            <span>[01] paste notices</span>
-            <span className="muted">one notice per line · Ctrl/⌘ + Enter to extract</span>
-          </div>
-          <label className="sr-only" htmlFor="notices">
-            Messy notices
-          </label>
-          <textarea
-            id="notices"
-            ref={textareaRef}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                if (!loading) extract();
-              }
-            }}
-            placeholder={"Paste WhatsApp / Telegram / email notices here…\ne.g. Maths assignment due 20 Dec, submit by 5 pm"}
-            rows={8}
-            spellCheck="false"
-          />
-
-          <div className="paste-controls">
-            <div className="field">
-              <label htmlFor="today">today</label>
-              <input
-                id="today"
-                type="date"
-                value={today}
-                onChange={(e) => setToday(e.target.value)}
-                required
-              />
-            </div>
-            <div className="paste-actions">
-              <button
-                type="button"
-                className="btn btn-secondary btn-quiet"
-                onClick={() => {
-                  setText("");
-                  setError("");
-                }}
-                disabled={loading || !text}
-              >
-                Clear
-              </button>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={loadSamples}
-                disabled={samplesLoading || loading}
-              >
-                {samplesLoading ? "Loading…" : "Load sample notices"}
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={loading}>
-                {loading ? "Extracting…" : "Extract deadlines"}
-              </button>
-            </div>
+      <main className="workspace">
+        <section className="panel input-panel" aria-labelledby="input-heading">
+          <div className="panel-header">
+            <p className="panel-label">Input</p>
+            <h2 id="input-heading" className="panel-title">Paste notices</h2>
+            <p className="panel-copy">One notice per line works best. Dates that are vague or missing stay unconfirmed.</p>
           </div>
 
-          {samplesError && <p className="inline-error">{samplesError}</p>}
-          {health.state === "offline" && (
-            <p className="inline-error">
-              Backend appears offline. Extraction may fail until it is back.{" "}
-              <button type="button" className="link-btn" onClick={checkHealth}>
-                Check again
-              </button>
-            </p>
-          )}
-        </form>
+          <form onSubmit={handleExtract}>
+            <label className="field-label" htmlFor="notice-input">Notice text</label>
+            <textarea
+              id="notice-input"
+              ref={noticeInputRef}
+              className="notice-input"
+              value={noticeText}
+              onChange={(event) => setNoticeText(event.target.value)}
+              placeholder={"Example:\nMaths assignment due 20 Dec, submit by 5 pm.\nPhysics lab record due tomorrow."}
+              spellCheck="false"
+              rows={8}
+            />
 
-        {error && (
-          <div className="card state-box error-box" role="alert">
-            <div className="state-title">⚠ {result ? "Extraction failed" : "Couldn't extract deadlines"}</div>
-            <p>{error}</p>
-            {!error.startsWith("Paste at least") && (
-              <p className="muted">The server may still be waking up — wait a few seconds and try again.</p>
-            )}
-            <button type="button" className="btn btn-secondary" onClick={() => extract()}>
-              Try again
-            </button>
-          </div>
-        )}
-
-        {loading && (
-          <div className="card state-box" aria-live="polite">
-            <div className="state-title">Reading notices…</div>
-            <p className="muted">Resolving explicit dates, flagging vague ones, merging duplicates.</p>
-            <p className="muted state-sub">waking the server — the first request can take up to a minute.</p>
-          </div>
-        )}
-
-        {!result && !loading && !error && (
-          <div className="card state-box empty-box">
-            <div className="state-title">[02] results</div>
-            <p className="muted">
-              No deadlines yet. Paste notices above or load the sample, then hit “Extract deadlines”.
-            </p>
-          </div>
-        )}
-
-        {result && !loading && (
-          <section className="results" aria-label="Extracted deadlines">
-            <div className="summary">
-              <div className="summary-line">
-                <strong>{tasks.length}</strong> task{tasks.length === 1 ? "" : "s"} ·{" "}
-                <strong>{result.duplicates_merged ?? 0}</strong> duplicate
-                {(result.duplicates_merged ?? 0) === 1 ? "" : "s"} merged
+            <div className="controls-row">
+              <div className="date-field">
+                <label className="field-label" htmlFor="today-input">Reference date (today)</label>
+                <input
+                  id="today-input"
+                  className="date-input"
+                  type="date"
+                  value={today}
+                  onChange={(event) => setToday(event.target.value)}
+                />
               </div>
-              <div className="summary-actions">
-                <button type="button" className="btn btn-secondary btn-sm" onClick={exportCSV}>
-                  Export CSV
+
+              <div className="action-row">
+                <button type="button" className="btn btn-secondary" onClick={handleClear} disabled={loading || (!noticeText && !result && !errorMessage)}>
+                  Clear
                 </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={exportMD}>
-                  Export Markdown
+                <button type="button" className="btn btn-secondary" onClick={handleLoadSamples} disabled={loading || loadingSamples}>
+                  {loadingSamples ? "Loading sample..." : "Load sample notices"}
                 </button>
+                <button type="submit" className="btn btn-primary" disabled={loading}>
+                  {loading ? "Extracting..." : "Extract deadlines"}
+                </button>
+              </div>
+            </div>
+
+            <div className="helper-row">
+              <p className="meta-note">Mode sent: <strong>auto</strong> (server chooses Fireworks or offline fallback).</p>
+              <p className="meta-note">No account. Nothing is stored on a server.</p>
+            </div>
+          </form>
+
+          {loading ? (
+            <div className="status-banner status-banner-loading" role="status" aria-live="polite">
+              <strong>Extracting deadlines...</strong> The server may take up to a minute to wake up on its first request.
+            </div>
+          ) : null}
+
+          {!loading && errorMessage ? (
+            <div className="status-banner status-banner-error" role="alert">
+              <strong>Could not finish extraction.</strong> {errorMessage}
+            </div>
+          ) : null}
+
+          {!loading && !errorMessage && apiOffline ? (
+            <div className="status-banner" role="status" aria-live="polite">
+              <strong>API appears offline.</strong> You can still edit notices, but extraction needs the backend connection. The server may take up to a minute to wake up on its first request.
+            </div>
+          ) : null}
+        </section>
+
+        <section className="panel results-panel" aria-labelledby="results-heading">
+          <div className="panel-header">
+            <p className="panel-label">Results</p>
+            <h2 id="results-heading" className="panel-title">Extracted deadlines</h2>
+            <p className="panel-copy">Review each item before acting. Ambiguous dates are flagged, not guessed.</p>
+          </div>
+
+          <div className="results-top">
+            <div className="counts" aria-label="Task summary">
+              <p className="summary-line">
+                <strong>{counts.all}</strong> task{counts.all === 1 ? "" : "s"} · <strong>{result?.duplicates_merged ?? 0}</strong> duplicate{(result?.duplicates_merged ?? 0) === 1 ? "" : "s"} merged
+              </p>
+              <div className="count-details">
+                <span className="count-item"><strong>{counts.needs_confirmation}</strong> need confirmation</span>
+                <span className="count-item"><strong>{counts.confirmed}</strong> confirmed</span>
+                <span className="count-item"><strong>{counts.no_deadline}</strong> no deadline</span>
+                <span className="count-item"><strong>{counts.done}</strong> done</span>
+              </div>
+            </div>
+            <div className="export-row">
+              <button type="button" className="btn btn-secondary btn-small" onClick={handleExportCsv} disabled={taskEntries.length === 0}>
+                Export CSV
+              </button>
+              <button type="button" className="btn btn-secondary btn-small" onClick={handleExportMarkdown} disabled={taskEntries.length === 0}>
+                Export Markdown
+              </button>
+            </div>
+          </div>
+
+          <div className="filters" aria-label="Filters">
+            {FILTERS.map((filter) => {
+              const count = counts[filter.id];
+              const selected = activeFilter === filter.id;
+              return (
                 <button
+                  key={filter.id}
                   type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={exportICS}
-                  disabled={resolvedCount === 0}
+                  className={`filter-btn ${selected ? "is-active" : ""}`}
+                  aria-pressed={selected}
+                  onClick={() => setActiveFilter(filter.id)}
                 >
-                  Add to calendar (.ics)
+                  {filter.label} <span className="filter-count">({count})</span>
                 </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={copyList}
-                  aria-label="Copy clean task list to clipboard"
-                >
-                  {copied ? "Copied ✓" : "Copy list"}
-                </button>
-                {resolvedCount === 0 && (
-                  <span className="muted ics-empty">No confirmed deadlines to add.</span>
-                )}
-              </div>
+              );
+            })}
+          </div>
+
+          {!hasResult && !loading && !errorMessage ? (
+            <div className="empty-state">
+              <p className="empty-title">No results yet.</p>
+              <p>Paste notices and select <strong>Extract deadlines</strong>. You can also load the sample notices to try the flow.</p>
             </div>
+          ) : null}
 
-            <div className="filters" role="group" aria-label="Filter tasks">
-              {FILTERS.map((f) => (
-                <button
-                  key={f.id}
-                  type="button"
-                  className={`chip${filter === f.id ? " chip-active" : ""}`}
-                  aria-pressed={filter === f.id}
-                  onClick={() => setFilter(f.id)}
-                >
-                  {f.label} <span className="chip-count">{counts[f.id]}</span>
-                </button>
-              ))}
-              <div className="filters-tools">
-                {query.trim() && (
-                  <span className="search-count muted" aria-live="polite">
-                    {visibleTasks.length} of {tasks.length}
-                  </span>
-                )}
-                <div className="search-wrap">
-                  <label className="sr-only" htmlFor="task-search">
-                    Search tasks
-                  </label>
-                  <input
-                    id="task-search"
-                    type="search"
-                    className="search-input"
-                    placeholder="Search tasks…"
-                    aria-label="Search tasks"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                  />
-                  {query && (
-                    <button
-                      type="button"
-                      className="search-clear"
-                      aria-label="Clear search"
-                      onClick={() => setQuery("")}
-                    >
-                      ×
-                    </button>
-                  )}
-                </div>
-              </div>
+          {showEmptyState ? (
+            <div className="empty-state">
+              <p className="empty-title">No tasks were found.</p>
+              <p>The API returned no deadline items for this input. Try adding one notice per line.</p>
             </div>
+          ) : null}
 
-            <p className="next-deadline muted">
-              {nextTask ? (
-                <>
-                  Next: <strong>{nextTask.deadline}</strong> · {nextTask.title}
-                  {relativeDeadline(nextTask.deadline, result.today || today)
-                    ? ` · ${relativeDeadline(nextTask.deadline, result.today || today)}`
-                    : ""}
-                </>
-              ) : (
-                "Next: no confirmed deadline yet."
-              )}
-            </p>
+          {showNoMatchState ? (
+            <div className="empty-state">
+              <p className="empty-title">No tasks match this filter.</p>
+              <p>Choose another filter to see the extracted tasks.</p>
+            </div>
+          ) : null}
 
-            {tasks.length === 0 ? (
-              <div className="card state-box">
-                <div className="state-title">No tasks found</div>
-                <p className="muted">Try adding one notice per line with clearer wording.</p>
-              </div>
-            ) : visibleTasks.length === 0 ? (
-              <div className="card state-box">
-                <div className="state-title">Nothing here</div>
-                <p className="muted">
-                  {query.trim() ? "No tasks match your search." : "No tasks match this filter."}
-                </p>
-              </div>
-            ) : (
-              <div className="task-list">
-                {visibleTasks.map((t) => (
-                  <TaskCard
-                    key={t.id}
-                    task={t}
-                    today={result.today || today}
-                    done={isDone(t, doneMap)}
-                    onToggleDone={toggleDone}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+          {visibleEntries.length > 0 ? (
+            <ul className="task-list">
+              {visibleEntries.map((entry) => {
+                const { task, index, key } = entry;
+                const done = Boolean(doneMap[key]);
+                const hasConfirmedDate = isResolvedTask(task) || task.deadline_status === "past";
+                const showRelative = hasConfirmedDate && parseIsoDate(task.deadline);
+                const relative = showRelative ? relativeDateLabel(task.deadline, referenceDay) : "No confirmed date";
+                const deadlineDisplay = hasConfirmedDate ? formatIsoForDisplay(task.deadline) : "No confirmed date";
+                const merged = Array.isArray(task.merged_sources) ? task.merged_sources : [];
+                const timeText = task.deadline_time ? String(task.deadline_time) : "";
+                const showStatusTag = ["past", "ambiguous", "missing"].includes(task.deadline_status);
+
+                return (
+                  <li key={key} className={`task-card ${done ? "is-done" : ""}`}>
+                    <div className="task-top">
+                      <div className="task-title-wrap">
+                        <p className="task-index">Task {index + 1}</p>
+                        <h3 className="task-title">{task.title || "Untitled task"}</h3>
+                      </div>
+                      <label className="task-toggle">
+                        <input
+                          type="checkbox"
+                          checked={done}
+                          onChange={() => handleToggleDone(key)}
+                        />
+                        <span>{done ? "Done" : "Mark done"}</span>
+                      </label>
+                    </div>
+
+                    <div className="task-badges" aria-label="Task labels">
+                      {showStatusTag ? (
+                        <span className={`badge ${task.deadline_status === "past" ? "badge-solid" : "badge-soft"}`}>
+                          {task.deadline_status === "past" ? "Past" : statusLabel(task.deadline_status)}
+                        </span>
+                      ) : null}
+                      <span className="badge">Priority: {priorityLabel(task.priority)}</span>
+                      <span className="badge">{sourceCountLabel(task)}</span>
+                    </div>
+
+                    <dl className="task-fields">
+                      <dt>Subject</dt>
+                      <dd>{task.subject || <span className="field-empty">Not specified</span>}</dd>
+
+                      <dt>Deadline</dt>
+                      <dd>
+                        {deadlineDisplay}
+                        {timeText ? <span>{` at ${timeText}`}</span> : null}
+                        {!hasConfirmedDate && task.deadline_text ? (
+                          <span className="field-empty">{` (mentioned: "${task.deadline_text}")`}</span>
+                        ) : null}
+                      </dd>
+
+                      <dt>Relative date</dt>
+                      <dd className={!showRelative ? "field-empty" : ""}>{relative}</dd>
+
+                      <dt>Status</dt>
+                      <dd>{statusLabel(task.deadline_status)}</dd>
+                    </dl>
+
+                    {task.needs_confirmation ? (
+                      <div className="confirm-block">
+                        <p className="confirm-title">⚠ Needs confirmation</p>
+                        <p className="confirm-reason">
+                          {task.ambiguity_reason || "This deadline is unclear. Confirm the exact date with the original sender."}
+                        </p>
+                      </div>
+                    ) : null}
+
+                    <div className="source-block">
+                      <p className="source-label">Original source</p>
+                      <p className="source-line">{task.source_line || "Source not available."}</p>
+
+                      {merged.length > 0 ? (
+                        <details className="duplicates">
+                          <summary>Show duplicate source notices ({merged.length})</summary>
+                          <ul className="duplicates-list">
+                            {merged.map((source, sourceIndex) => (
+                              <li key={`${key}-source-${source.index}-${sourceIndex}`}>
+                                <span className="source-line">{source.line || "Source not available."}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </section>
       </main>
 
-      <footer className="footer">
-        <div className="footer-row">
-          <span>mode: {result?.mode || "—"}</span>
-          <span className="muted">DeadlineDesk · Fireworks Ultra-fast Buildathon</span>
+      <footer className="site-footer">
+        <div className="footer-meta">
+          <p><strong>Response mode:</strong> {modeLabel}</p>
+          <p><strong>Reference date used:</strong> {hasResult && result.today ? result.today : (today || "Not set")}</p>
+          <p><strong>Last updated:</strong> {lastUpdated || "No extraction yet"}</p>
         </div>
-        <p className="footer-privacy muted">
-          No account · notices processed in memory and never stored · done ticks stay in your browser
+
+        <div className="warnings-block">
+          <p className="warnings-title">Warnings</p>
+          {warnings.length > 0 ? (
+            <ul className="warnings-list">
+              {warnings.map((warning, index) => (
+                <li key={`warning-${index}`}>{String(warning)}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="meta-note">No warnings.</p>
+          )}
+        </div>
+
+        <p className="footer-note">
+          DeadlineDesk does not invent dates. If a notice is ambiguous or missing a date, confirm it with the original sender.
         </p>
-        {result?.warnings?.length > 0 && (
-          <ul className="warnings" aria-label="Warnings">
-            {result.warnings.map((w, i) => (
-              <li key={i}>⚠ {w}</li>
-            ))}
-          </ul>
-        )}
       </footer>
     </div>
   );
 }
+
