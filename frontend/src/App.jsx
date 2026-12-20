@@ -11,6 +11,45 @@ const FILTERS = [
   { id: "done", label: "Done" },
 ];
 
+const THEMES = [
+  { id: "default", label: "Default (blue / white)" },
+  { id: "campus-signal", label: "Campus Signal" },
+  { id: "notice-gazette", label: "Notice Gazette" },
+  { id: "ink-stamp", label: "Ink & Stamp" },
+  { id: "notice-terminal", label: "Notice Terminal" },
+  { id: "sticker-board", label: "Sticker Board" },
+];
+
+const THEME_STORAGE_KEY = "deadlinedesk.ui.theme";
+
+function readPreviewState() {
+  if (typeof window === "undefined") return { preview: false, theme: "default" };
+  const uiParam = new URLSearchParams(window.location.search).get("ui");
+  if (uiParam === null) return { preview: false, theme: "default" };
+  if (THEMES.some((item) => item.id === uiParam)) return { preview: true, theme: uiParam };
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (THEMES.some((item) => item.id === stored)) return { preview: true, theme: stored };
+  } catch {
+    // storage unavailable — default theme
+  }
+  return { preview: true, theme: "default" };
+}
+
+function formatDateline(value) {
+  const date = parseIsoDate(value);
+  if (!date) return "";
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  })
+    .format(date)
+    .toUpperCase()
+    .replace(/,/g, "");
+}
+
 function todayIso() {
   const now = new Date();
   const offsetMs = now.getTimezoneOffset() * 60000;
@@ -224,7 +263,22 @@ export default function App() {
   const [activeFilter, setActiveFilter] = useState("all");
   const [doneMap, setDoneMap] = useState(() => readDoneMap());
   const [lastUpdated, setLastUpdated] = useState("");
+  const [ui] = useState(readPreviewState);
+  const previewMode = ui.preview;
+  const [theme, setTheme] = useState(ui.theme);
   const noticeInputRef = useRef(null);
+
+  function handleThemeChange(nextTheme) {
+    setTheme(nextTheme);
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // storage unavailable — theme still applies for this session
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.set("ui", nextTheme);
+    window.history.replaceState({}, "", url);
+  }
 
   useEffect(() => {
     let active = true;
@@ -409,23 +463,43 @@ export default function App() {
   const modeLabel = result && result.mode ? result.mode : "No extraction yet";
 
   return (
-    <div className="page">
+    <div className="app" data-theme={theme}>
+      <div className="page">
       <header className="site-header">
         <div className="brand-block">
           <p className="panel-label">DeadlineDesk</p>
           <h1 className="wordmark">DeadlineDesk</h1>
           <p className="tagline">Messy college notices in. Clear, sorted deadlines out.</p>
+          <p className="dateline">TODAY · {formatDateline(result?.today || today) || "—"}</p>
         </div>
-        <div className="health" aria-live="polite">
-          <span className={`health-dot ${health.status === "online" ? "is-online" : health.status === "offline" ? "is-offline" : "is-checking"}`} aria-hidden="true" />
-          <span className="health-text">{health.message}</span>
+        <div className="header-side">
+          {previewMode ? (
+            <div className="preview-bar">
+              <label className="preview-label" htmlFor="theme-select">Design preview</label>
+              <select
+                id="theme-select"
+                className="theme-select"
+                value={theme}
+                onChange={(event) => handleThemeChange(event.target.value)}
+                aria-label="Design preview theme"
+              >
+                {THEMES.map((item) => (
+                  <option key={item.id} value={item.id}>{item.label}</option>
+                ))}
+              </select>
+            </div>
+          ) : null}
+          <div className="health" aria-live="polite">
+            <span className={`health-dot ${health.status === "online" ? "is-online" : health.status === "offline" ? "is-offline" : "is-checking"}`} aria-hidden="true" />
+            <span className="health-text">{health.message}</span>
+          </div>
         </div>
       </header>
 
       <main className="workspace">
         <section className="panel input-panel" aria-labelledby="input-heading">
           <div className="panel-header">
-            <p className="panel-label">Input</p>
+            <p className="panel-label" data-step="01">Input</p>
             <h2 id="input-heading" className="panel-title">Paste notices</h2>
             <p className="panel-copy">One notice per line works best. Dates that are vague or missing stay unconfirmed.</p>
           </div>
@@ -495,7 +569,7 @@ export default function App() {
 
         <section className="panel results-panel" aria-labelledby="results-heading">
           <div className="panel-header">
-            <p className="panel-label">Results</p>
+            <p className="panel-label" data-step="02">Results</p>
             <h2 id="results-heading" className="panel-title">Extracted deadlines</h2>
             <p className="panel-copy">Review each item before acting. Ambiguous dates are flagged, not guessed.</p>
           </div>
@@ -606,7 +680,7 @@ export default function App() {
                       <dd>{task.subject || <span className="field-empty">Not specified</span>}</dd>
 
                       <dt>Deadline</dt>
-                      <dd>
+                      <dd className="task-deadline">
                         {deadlineDisplay}
                         {timeText ? <span>{` at ${timeText}`}</span> : null}
                         {!hasConfirmedDate && task.deadline_text ? (
@@ -615,15 +689,15 @@ export default function App() {
                       </dd>
 
                       <dt>Relative date</dt>
-                      <dd className={!showRelative ? "field-empty" : ""}>{relative}</dd>
+                      <dd className={`task-relative ${!showRelative ? "field-empty" : ""}`}>{relative}</dd>
 
                       <dt>Status</dt>
-                      <dd>{statusLabel(task.deadline_status)}</dd>
+                      <dd className="task-status-value">{statusLabel(task.deadline_status)}</dd>
                     </dl>
 
                     {task.needs_confirmation ? (
                       <div className="confirm-block">
-                        <p className="confirm-title">⚠ Needs confirmation</p>
+                        <p className="confirm-title"><span className="confirm-mark" aria-hidden="true">⚠ </span>Needs confirmation</p>
                         <p className="confirm-reason">
                           {task.ambiguity_reason || "This deadline is unclear. Confirm the exact date with the original sender."}
                         </p>
@@ -679,6 +753,7 @@ export default function App() {
           DeadlineDesk does not invent dates. If a notice is ambiguous or missing a date, confirm it with the original sender.
         </p>
       </footer>
+      </div>
     </div>
   );
 }
