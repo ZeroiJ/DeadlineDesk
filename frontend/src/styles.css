@@ -460,6 +460,86 @@ input:focus {
   opacity: 0.75;
 }
 
+.filters-tools {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search-input {
+  border: var(--dash);
+  border-radius: 4px;
+  padding: 8px 34px 8px 12px;
+  background: var(--white);
+  color: var(--blue);
+  font-size: 13px;
+  min-height: 40px;
+  width: 220px;
+  max-width: 100%;
+}
+
+.search-input:focus {
+  background: var(--tint);
+  outline: none;
+  border-color: var(--blue);
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+
+.search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.search-clear {
+  position: absolute;
+  right: 4px;
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--blue);
+  font-size: 18px;
+  line-height: 1;
+  border-radius: 4px;
+  padding: 0;
+}
+
+.search-clear:hover {
+  background: var(--tint);
+}
+
+.search-count {
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+.next-deadline {
+  margin: -4px 0 16px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.next-deadline strong {
+  font-weight: 600;
+}
+
+.ics-empty {
+  align-self: center;
+  font-size: 11.5px;
+}
+
 .task-list {
   display: flex;
   flex-direction: column;
@@ -719,6 +799,13 @@ input:focus {
   flex-wrap: wrap;
 }
 
+.footer-privacy {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
 .warnings {
   margin: 12px 0 0;
   padding: 10px 12px;
@@ -781,12 +868,41 @@ input:focus {
     flex-direction: column;
   }
 
-  .summary-actions {
+  .filters-tools {
+    margin-left: 0;
     width: 100%;
   }
 
+  .search-wrap {
+    flex: 1 1 100%;
+  }
+
+  .search-input {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .search-clear {
+    width: 40px;
+    height: 40px;
+  }
+
+  .summary-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
   .summary-actions .btn {
-    flex: 1 1 0;
+    width: 100%;
+    min-height: 44px;
+    padding-left: 8px;
+    padding-right: 8px;
+  }
+
+  .summary-actions .ics-empty {
+    grid-column: 1 / -1;
   }
 
   .footer-row {

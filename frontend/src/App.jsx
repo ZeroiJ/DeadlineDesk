@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { extractNotices, getHealth, getSamples } from "./api.js";
 import {
+  copyToClipboard,
   download,
   isDone,
   localToday,
   matchesFilter,
+  matchesSearch,
+  nextDeadline,
   priorityLabel,
   relativeDeadline,
   taskKey,
   toCSV,
+  toCleanList,
+  toICS,
   toMarkdown,
 } from "./lib.js";
 
@@ -143,7 +148,12 @@ export default function App() {
   const [doneMap, setDoneMap] = useState(loadDone);
   const [samplesLoading, setSamplesLoading] = useState(false);
   const [samplesError, setSamplesError] = useState("");
+  const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState(false);
   const textareaRef = useRef(null);
+  const copiedTimer = useRef(null);
+
+  useEffect(() => () => clearTimeout(copiedTimer.current), []);
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
@@ -212,6 +222,7 @@ export default function App() {
       const data = await extractNotices(text, today || undefined);
       setResult(data);
       setFilter("all");
+      setQuery("");
       if (health.state !== "online") setHealth({ state: "online", data: health.data });
     } catch (err) {
       setError(err.message || "Extraction failed.");
@@ -225,9 +236,11 @@ export default function App() {
 
   const tasks = result?.tasks || [];
   const visibleTasks = useMemo(
-    () => tasks.filter((t) => matchesFilter(t, filter, doneMap)),
-    [tasks, filter, doneMap],
+    () => tasks.filter((t) => matchesFilter(t, filter, doneMap) && matchesSearch(t, query)),
+    [tasks, filter, doneMap, query],
   );
+  const nextTask = useMemo(() => nextDeadline(tasks), [tasks]);
+  const resolvedCount = tasks.filter((t) => t.deadline_status === "resolved" && t.deadline).length;
 
   const counts = useMemo(() => {
     const c = { all: tasks.length, confirm: 0, confirmed: 0, nodate: 0, done: 0 };
@@ -244,6 +257,16 @@ export default function App() {
   const exportCSV = () => result && download(`deadlinedesk-${stamp}.csv`, toCSV(result, doneMap), "text/csv;charset=utf-8");
   const exportMD = () =>
     result && download(`deadlinedesk-${stamp}.md`, toMarkdown(result, doneMap), "text/markdown;charset=utf-8");
+  const exportICS = () =>
+    result && download(`deadlinedesk-${stamp}.ics`, toICS(result, stamp), "text/calendar;charset=utf-8");
+  const copyList = async () => {
+    if (!result) return;
+    const ok = await copyToClipboard(toCleanList(result, stamp));
+    if (!ok) return;
+    setCopied(true);
+    clearTimeout(copiedTimer.current);
+    copiedTimer.current = setTimeout(() => setCopied(false), 1500);
+  };
 
   return (
     <div className="page">
@@ -267,7 +290,7 @@ export default function App() {
         <form className="card paste-card" onSubmit={extract}>
           <div className="card-label">
             <span>[01] paste notices</span>
-            <span className="muted">one notice per line</span>
+            <span className="muted">one notice per line · Ctrl/⌘ + Enter to extract</span>
           </div>
           <label className="sr-only" htmlFor="notices">
             Messy notices
@@ -277,6 +300,12 @@ export default function App() {
             ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                if (!loading) extract();
+              }
+            }}
             placeholder={"Paste WhatsApp / Telegram / email notices here…\ne.g. Maths assignment due 20 Dec, submit by 5 pm"}
             rows={8}
             spellCheck="false"
@@ -375,6 +404,25 @@ export default function App() {
                 <button type="button" className="btn btn-secondary btn-sm" onClick={exportMD}>
                   Export Markdown
                 </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={exportICS}
+                  disabled={resolvedCount === 0}
+                >
+                  Add to calendar (.ics)
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={copyList}
+                  aria-label="Copy clean task list to clipboard"
+                >
+                  {copied ? "Copied ✓" : "Copy list"}
+                </button>
+                {resolvedCount === 0 && (
+                  <span className="muted ics-empty">No confirmed deadlines to add.</span>
+                )}
               </div>
             </div>
 
@@ -390,7 +438,51 @@ export default function App() {
                   {f.label} <span className="chip-count">{counts[f.id]}</span>
                 </button>
               ))}
+              <div className="filters-tools">
+                {query.trim() && (
+                  <span className="search-count muted" aria-live="polite">
+                    {visibleTasks.length} of {tasks.length}
+                  </span>
+                )}
+                <div className="search-wrap">
+                  <label className="sr-only" htmlFor="task-search">
+                    Search tasks
+                  </label>
+                  <input
+                    id="task-search"
+                    type="search"
+                    className="search-input"
+                    placeholder="Search tasks…"
+                    aria-label="Search tasks"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      className="search-clear"
+                      aria-label="Clear search"
+                      onClick={() => setQuery("")}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
             </div>
+
+            <p className="next-deadline muted">
+              {nextTask ? (
+                <>
+                  Next: <strong>{nextTask.deadline}</strong> · {nextTask.title}
+                  {relativeDeadline(nextTask.deadline, result.today || today)
+                    ? ` · ${relativeDeadline(nextTask.deadline, result.today || today)}`
+                    : ""}
+                </>
+              ) : (
+                "Next: no confirmed deadline yet."
+              )}
+            </p>
 
             {tasks.length === 0 ? (
               <div className="card state-box">
@@ -400,7 +492,9 @@ export default function App() {
             ) : visibleTasks.length === 0 ? (
               <div className="card state-box">
                 <div className="state-title">Nothing here</div>
-                <p className="muted">No tasks match this filter.</p>
+                <p className="muted">
+                  {query.trim() ? "No tasks match your search." : "No tasks match this filter."}
+                </p>
               </div>
             ) : (
               <div className="task-list">
@@ -424,6 +518,9 @@ export default function App() {
           <span>mode: {result?.mode || "—"}</span>
           <span className="muted">DeadlineDesk · Fireworks Ultra-fast Buildathon</span>
         </div>
+        <p className="footer-privacy muted">
+          No account · notices processed in memory and never stored · done ticks stay in your browser
+        </p>
         {result?.warnings?.length > 0 && (
           <ul className="warnings" aria-label="Warnings">
             {result.warnings.map((w, i) => (

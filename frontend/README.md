@@ -20,9 +20,11 @@ The API base defaults to `https://deadlinedesk-api-ts.zeroij.workers.dev`
 ## Features
 
 - Paste notices, load sample notices, choose `today`, extract (`mode: "auto"`).
-- Summary, filter chips (All / Needs confirmation / Confirmed / No deadline / Done).
+- Summary, filter chips (All / Needs confirmation / Confirmed / No deadline / Done),
+  search box, and a "Next" deadline line.
 - Task cards with explicit dates, raw vague phrases + "⚠ Needs confirmation"
   (never a guessed date), past marker, source line, merged duplicates.
 - Done toggles persisted in `localStorage`.
-- Client-side CSV and Markdown export.
-- Loading, empty, error, and API-offline states; responsive at 375px+.
+- Client-side CSV, Markdown, and `.ics` calendar export, plus copy-clean-list.
+- `Ctrl/⌘ + Enter` in the notices box extracts; loading, empty, error, and
+  API-offline states; responsive at 375px+.
