@@ -1,4 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="4" fill="#1313BA"/>
-  <text x="16" y="23" text-anchor="middle" font-family="ui-monospace, monospace" font-size="20" font-weight="700" fill="#FFFFFF">D</text>
+  <rect width="32" height="32" fill="#FFFFFF"/>
+  <rect x="3" y="3" width="26" height="26" fill="none" stroke="#1313BA" stroke-width="2"/>
+  <path d="M9 10h14M9 16h10M9 22h7" fill="none" stroke="#1313BA" stroke-width="2" stroke-linecap="square"/>
 </svg>
