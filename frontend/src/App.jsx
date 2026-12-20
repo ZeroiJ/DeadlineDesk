@@ -34,7 +34,7 @@ const THEME_COLORS = {
 function readPreviewState() {
   if (typeof window === "undefined") return { preview: false, theme: "default" };
   const uiParam = new URLSearchParams(window.location.search).get("ui");
-  if (uiParam === null) return { preview: false, theme: "default" };
+  if (uiParam === null) return { preview: true, theme: "default" };
   if (THEMES.some((item) => item.id === uiParam)) return { preview: true, theme: uiParam };
   try {
     const stored = localStorage.getItem(THEME_STORAGE_KEY);
