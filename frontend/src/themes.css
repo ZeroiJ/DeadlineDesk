@@ -6,9 +6,46 @@
   background: var(--bg);
   color: var(--ink);
   min-height: 100vh;
+  overflow-x: clip;
   color-scheme: light;
   caret-color: var(--ink);
   scrollbar-color: var(--blue) var(--bg);
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0.08);
+}
+
+.app button,
+.app input,
+.app select,
+.app textarea,
+.app summary,
+.app label,
+.app a {
+  touch-action: manipulation;
+}
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--blue);
+  background: var(--white);
+  color: var(--blue);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  transform: translateY(-200%);
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
 
 .app ::selection {
@@ -20,6 +57,28 @@
 .app select,
 .app input {
   scrollbar-color: var(--blue) var(--white);
+}
+
+.theme-select option {
+  background: var(--white);
+  color: var(--blue);
+}
+
+.app .task-toggle:hover {
+  background: var(--blue-softer);
+}
+
+.app .task-toggle:focus-within {
+  outline: 2px solid var(--focus, var(--blue));
+  outline-offset: 2px;
+}
+
+.app .task-toggle input:focus-visible {
+  outline: none;
+}
+
+.duplicates summary:hover {
+  text-decoration-thickness: 2px;
 }
 
 [data-theme="default"] {

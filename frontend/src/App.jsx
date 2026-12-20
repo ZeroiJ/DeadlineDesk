@@ -22,6 +22,15 @@ const THEMES = [
 
 const THEME_STORAGE_KEY = "deadlinedesk.ui.theme";
 
+const THEME_COLORS = {
+  default: "#FFFFFF",
+  "campus-signal": "#FFFFFF",
+  "notice-gazette": "#f6f1e6",
+  "ink-stamp": "#f1e9d6",
+  "notice-terminal": "#fafafa",
+  "sticker-board": "#fffef9",
+};
+
 function readPreviewState() {
   if (typeof window === "undefined") return { preview: false, theme: "default" };
   const uiParam = new URLSearchParams(window.location.search).get("ui");
@@ -140,7 +149,11 @@ function readDoneMap() {
 }
 
 function writeDoneMap(map) {
-  localStorage.setItem(DONE_STORAGE_KEY, JSON.stringify(map));
+  try {
+    localStorage.setItem(DONE_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // storage unavailable — done ticks stay in memory for this session
+  }
 }
 
 function csvEscape(value) {
@@ -255,7 +268,7 @@ function sourceCountLabel(task) {
 export default function App() {
   const [noticeText, setNoticeText] = useState("");
   const [today, setToday] = useState(todayIso);
-  const [health, setHealth] = useState({ status: "checking", message: "Checking API..." });
+  const [health, setHealth] = useState({ status: "checking", message: "Checking API…" });
   const [loading, setLoading] = useState(false);
   const [loadingSamples, setLoadingSamples] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -267,6 +280,11 @@ export default function App() {
   const previewMode = ui.preview;
   const [theme, setTheme] = useState(ui.theme);
   const noticeInputRef = useRef(null);
+
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute("content", THEME_COLORS[theme] || "#FFFFFF");
+  }, [theme]);
 
   function handleThemeChange(nextTheme) {
     setTheme(nextTheme);
@@ -284,7 +302,7 @@ export default function App() {
     let active = true;
 
     async function loadHealth() {
-      setHealth({ status: "checking", message: "Checking API..." });
+      setHealth({ status: "checking", message: "Checking API…" });
       try {
         const data = await getHealth();
         if (!active) return;
@@ -387,7 +405,7 @@ export default function App() {
       const text = data && typeof data.text === "string" ? data.text : "";
       setNoticeText(text);
     } catch (error) {
-      setErrorMessage(error.message || "Could not load sample notices.");
+      setErrorMessage(`Could not load sample notices. ${error.message || "Please try again."}`);
     } finally {
       setLoadingSamples(false);
     }
@@ -399,6 +417,7 @@ export default function App() {
     if (!trimmed) {
       setErrorMessage("Paste at least one notice before extracting deadlines.");
       setResult(null);
+      noticeInputRef.current?.focus();
       return;
     }
 
@@ -408,7 +427,7 @@ export default function App() {
       const data = await extractDeadlines(noticeText, today);
       setResult(data);
       setActiveFilter("all");
-      setLastUpdated(new Date().toLocaleString());
+      setLastUpdated(new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date()));
       if (apiOffline) {
         setHealth({ status: "online", message: "API online" });
       }
@@ -461,13 +480,20 @@ export default function App() {
 
   const warnings = result && Array.isArray(result.warnings) ? result.warnings : [];
   const modeLabel = result && result.mode ? result.mode : "No extraction yet";
+  const noticeError = errorMessage.startsWith("Paste at least");
+  const errorTitle = noticeError
+    ? "Add notice text first."
+    : errorMessage.toLowerCase().includes("sample")
+      ? "Could not load sample notices."
+      : "Could not finish extraction.";
 
   return (
     <div className="app" data-theme={theme}>
+      <a className="skip-link" href="#main-content">Skip to main content</a>
       <div className="page">
       <header className="site-header">
         <div className="brand-block">
-          <h1 className="wordmark">DeadlineDesk</h1>
+          <h1 className="wordmark" translate="no">DeadlineDesk</h1>
           <p className="tagline">Messy college notices in. Clear, sorted deadlines out.</p>
           <p className="dateline">TODAY · {formatDateline(result?.today || today) || "—"}</p>
         </div>
@@ -477,6 +503,8 @@ export default function App() {
               <label className="preview-label" htmlFor="theme-select">Design preview</label>
               <select
                 id="theme-select"
+                name="ui-theme"
+                autoComplete="off"
                 className="theme-select"
                 value={theme}
                 onChange={(event) => handleThemeChange(event.target.value)}
@@ -488,14 +516,14 @@ export default function App() {
               </select>
             </div>
           ) : null}
-          <div className="health" aria-live="polite">
+          <div className="health" role="status" aria-live="polite">
             <span className={`health-dot ${health.status === "online" ? "is-online" : health.status === "offline" ? "is-offline" : "is-checking"}`} aria-hidden="true" />
             <span className="health-text">{health.message}</span>
           </div>
         </div>
       </header>
 
-      <main className="workspace">
+      <main id="main-content" className="workspace">
         <section className="panel input-panel" aria-labelledby="input-heading">
           <div className="panel-header">
             <p className="panel-label" data-step="01">Input</p>
@@ -503,15 +531,19 @@ export default function App() {
             <p className="panel-copy">One notice per line works best. Dates that are vague or missing stay unconfirmed.</p>
           </div>
 
-          <form onSubmit={handleExtract}>
+          <form onSubmit={handleExtract} aria-busy={loading}>
             <label className="field-label" htmlFor="notice-input">Notice text</label>
             <textarea
               id="notice-input"
+              name="notices"
               ref={noticeInputRef}
               className="notice-input"
               value={noticeText}
               onChange={(event) => setNoticeText(event.target.value)}
-              placeholder={"Example:\nMaths assignment due 20 Dec, submit by 5 pm.\nPhysics lab record due tomorrow."}
+              placeholder={"Paste notices here…\nExample: Maths assignment due 20 Dec, submit by 5 pm…"}
+              autoComplete="off"
+              aria-invalid={noticeError || undefined}
+              aria-describedby={noticeError ? "extract-error" : undefined}
               spellCheck="false"
               rows={8}
             />
@@ -521,6 +553,8 @@ export default function App() {
                 <label className="field-label" htmlFor="today-input">Reference date (today)</label>
                 <input
                   id="today-input"
+                  name="today"
+                  autoComplete="off"
                   className="date-input"
                   type="date"
                   value={today}
@@ -533,10 +567,10 @@ export default function App() {
                   Clear
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={handleLoadSamples} disabled={loading || loadingSamples}>
-                  {loadingSamples ? "Loading sample..." : "Load sample notices"}
+                  {loadingSamples ? "Loading sample…" : "Load sample notices"}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={loading}>
-                  {loading ? "Extracting..." : "Extract deadlines"}
+                  {loading ? "Extracting…" : "Extract deadlines"}
                 </button>
               </div>
             </div>
@@ -549,13 +583,13 @@ export default function App() {
 
           {loading ? (
             <div className="status-banner status-banner-loading" role="status" aria-live="polite">
-              <strong>Extracting deadlines...</strong> The server may take up to a minute to wake up on its first request.
+              <strong>Extracting deadlines…</strong> The server may take up to a minute to wake up on its first request.
             </div>
           ) : null}
 
           {!loading && errorMessage ? (
-            <div className="status-banner status-banner-error" role="alert">
-              <strong>Could not finish extraction.</strong> {errorMessage}
+            <div id="extract-error" className="status-banner status-banner-error" role="alert">
+              <strong>{errorTitle}</strong> {errorMessage}
             </div>
           ) : null}
 
@@ -574,8 +608,8 @@ export default function App() {
           </div>
 
           <div className="results-top">
-            <div className="counts" aria-label="Task summary">
-              <p className="summary-line">
+            <div className="counts" role="group" aria-label="Task summary">
+              <p className="summary-line" role="status" aria-live="polite">
                 <strong>{counts.all}</strong> task{counts.all === 1 ? "" : "s"} · <strong>{result?.duplicates_merged ?? 0}</strong> duplicate{(result?.duplicates_merged ?? 0) === 1 ? "" : "s"} merged
               </p>
               <div className="count-details">
@@ -595,7 +629,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="filters" aria-label="Filters">
+          <div className="filters" role="group" aria-label="Filters">
             {FILTERS.map((filter) => {
               const count = counts[filter.id];
               const selected = activeFilter === filter.id;
@@ -657,14 +691,17 @@ export default function App() {
                       <label className="task-toggle">
                         <input
                           type="checkbox"
+                          name="done"
+                          autoComplete="off"
                           checked={done}
                           onChange={() => handleToggleDone(key)}
+                          aria-label={`${done ? "Done" : "Mark done"} — ${task.title || "Untitled task"}`}
                         />
                         <span>{done ? "Done" : "Mark done"}</span>
                       </label>
                     </div>
 
-                    <div className="task-badges" aria-label="Task labels">
+                    <div className="task-badges" role="group" aria-label="Task labels">
                       {showStatusTag ? (
                         <span className={`badge ${task.deadline_status === "past" ? "badge-solid" : "badge-soft"}`}>
                           {task.deadline_status === "past" ? "Past" : statusLabel(task.deadline_status)}
@@ -683,7 +720,7 @@ export default function App() {
                         {deadlineDisplay}
                         {timeText ? <span>{` at ${timeText}`}</span> : null}
                         {!hasConfirmedDate && task.deadline_text ? (
-                          <span className="field-empty">{` (mentioned: "${task.deadline_text}")`}</span>
+                          <span className="field-empty">{` (mentioned: “${task.deadline_text}”)`}</span>
                         ) : null}
                       </dd>
 
@@ -749,7 +786,7 @@ export default function App() {
         </div>
 
         <p className="footer-note">
-          DeadlineDesk does not invent dates. If a notice is ambiguous or missing a date, confirm it with the original sender.
+          <span translate="no">DeadlineDesk</span> does not invent dates. If a notice is ambiguous or missing a date, confirm it with the original sender.
         </p>
       </footer>
       </div>
