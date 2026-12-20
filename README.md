@@ -5,8 +5,9 @@ deduplicated, deadline-sorted action list — with the source line for every ite
 and vague dates flagged instead of guessed.
 
 Built during the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026) with
-**Fireworks Nexus**. Backend is live at
-`https://deadlinedesk-api.onrender.com`.
+**Fireworks Nexus**. Backend is live on Cloudflare Workers at
+`https://deadlinedesk-api-ts.zeroij.workers.dev` (Render fallback:
+`https://deadlinedesk-api.onrender.com`).
 
 ## What it does
 
@@ -28,11 +29,12 @@ Built during the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026) with
 
 | Layer | Stack |
 |-------|-------|
-| Backend | Python 3.9+, FastAPI, Pydantic v2, httpx, Uvicorn |
-| Runtime AI | Fireworks API, model `auto`, key server-side in env only |
+| Backend (primary) | TypeScript Cloudflare Worker (`backend-ts/`, always-on, plain fetch router) |
+| Backend (reference) | Python 3.9+, FastAPI, Pydantic v2, httpx, Uvicorn (Render fallback) |
+| Runtime AI | Fireworks API, model `auto`, key server-side in env/secret only |
 | Frontend | React + Vite (white + blue OpenMono UI; running locally, deploy pending) |
 | Storage | No database — stateless backend; done ticks in browser `localStorage` |
-| Tests | pytest (56 tests, offline + mocked Fireworks transport) |
+| Tests | pytest 56 (Python reference) + Vitest 65 (TypeScript Worker parity) |
 
 ## Run the backend
 
@@ -212,6 +214,7 @@ backend/
   fireworks_client.py  Fireworks chat-completions client (server-side key)
   models.py          Pydantic request/response schemas
   requirements.txt
+backend-ts/          TypeScript Cloudflare Worker backend (API-compatible primary)
 frontend/            React + Vite app (Member 2)
 samples/notices.txt  Synthetic demo notices
 scripts/test_extraction.py  Extraction harness (offline + optional --live agreement report)
@@ -254,5 +257,5 @@ render.yaml          Render Blueprint (free plan, health check /api/health)
   sample, 28/29 live line agreement)
 - [x] API + setup documentation (`docs/api.md`, `docs/setup.md`)
 - [x] React/Vite frontend working locally against the deployed backend
-- [x] Backend deployed on Render (`https://deadlinedesk-api.onrender.com`)
+- [x] Backend deployed on Cloudflare Workers (`https://deadlinedesk-api-ts.zeroij.workers.dev`) with Render fallback (`https://deadlinedesk-api.onrender.com`)
 - [ ] Public frontend URL + demo video + Nexus evidence (both members)
