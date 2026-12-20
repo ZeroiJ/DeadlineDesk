@@ -1,0 +1,11 @@
+# DeadlineDesk ships backend-ts/ (TypeScript Cloudflare Worker) as the primary backend.
+# backend/ + tests/ are kept as a Python reference implementation for parity testing;
+# exclude that reference from GitHub's language statistics so the repo bar reflects
+# the deployed stack (TypeScript / JavaScript / CSS).
+backend/** linguist-documentation
+tests/** linguist-documentation
+scripts/** linguist-documentation
+backend-ts/scripts/parity_reference.py linguist-documentation
+Dockerfile linguist-documentation
+render.yaml linguist-documentation
+requirements-dev.txt linguist-documentation
