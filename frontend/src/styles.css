@@ -46,7 +46,14 @@
 
 html {
   font-size: 16px;
+  color-scheme: light;
   -webkit-text-size-adjust: 100%;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
 }
 
 body {
@@ -93,6 +100,8 @@ code {
   max-width: var(--max);
   margin: 0 auto;
   padding: 28px 24px 40px;
+  padding: max(28px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+    max(40px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -100,6 +109,7 @@ code {
 
 .site-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
@@ -114,6 +124,7 @@ code {
 
 .wordmark {
   margin: 0;
+  text-wrap: balance;
   font-size: clamp(1.8rem, 4vw, 3rem);
   line-height: 1.05;
   font-weight: 700;
@@ -126,6 +137,7 @@ code {
   font-size: 0.95rem;
   color: var(--blue);
   max-width: 40rem;
+  text-wrap: pretty;
 }
 
 .health {
@@ -136,7 +148,9 @@ code {
   padding: 10px 14px;
   font-size: 0.8rem;
   font-weight: 500;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
   flex-shrink: 0;
   background: var(--white);
 }
@@ -183,7 +197,7 @@ code {
 
 .panel-label {
   margin: 0 0 8px;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -191,6 +205,8 @@ code {
 
 .panel-title {
   margin: 0;
+  text-wrap: balance;
+  scroll-margin-top: 16px;
   font-size: 1.2rem;
   font-weight: 600;
   line-height: 1.25;
@@ -199,6 +215,7 @@ code {
 .panel-copy {
   margin: 8px 0 0;
   font-size: 0.86rem;
+  text-wrap: pretty;
   color: var(--blue);
   max-width: 42rem;
 }
@@ -384,7 +401,7 @@ code {
 .btn-small {
   min-height: 36px;
   padding: 7px 12px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
 }
 
 .filters {
@@ -397,7 +414,7 @@ code {
 .filter-btn {
   border: 1px solid var(--blue);
   padding: 8px 12px;
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 500;
   background: var(--white);
   color: var(--blue);
@@ -450,7 +467,7 @@ code {
 
 .task-index {
   margin: 0 0 4px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -459,6 +476,8 @@ code {
 
 .task-title {
   margin: 0;
+  text-wrap: balance;
+  scroll-margin-top: 16px;
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.35;
@@ -497,7 +516,7 @@ code {
   align-items: center;
   border: 1px solid var(--blue);
   padding: 4px 8px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.4;
   text-transform: uppercase;
@@ -550,6 +569,7 @@ code {
   font-size: 0.8rem;
   line-height: 1.7;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .field-empty {
@@ -566,7 +586,7 @@ code {
 .source-label {
   margin: 0 0 6px;
   font-weight: 600;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
@@ -575,6 +595,7 @@ code {
   margin: 0;
   line-height: 1.7;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
 }
 
 .duplicates {
@@ -605,6 +626,7 @@ code {
   font-size: 0.86rem;
   line-height: 1.7;
   background: var(--white);
+  overflow-wrap: anywhere;
 }
 
 .empty-state p {
@@ -617,6 +639,8 @@ code {
 
 .empty-title {
   font-weight: 600;
+  text-wrap: balance;
+  scroll-margin-top: 16px;
 }
 
 .site-footer {
@@ -635,6 +659,7 @@ code {
 
 .footer-meta p {
   margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .footer-meta strong {
@@ -656,11 +681,13 @@ code {
   display: grid;
   gap: 6px;
   line-height: 1.7;
+  overflow-wrap: anywhere;
 }
 
 .footer-note {
   margin: 14px 0 0;
   color: rgba(19, 19, 186, 0.8);
+  text-wrap: pretty;
 }
 
 .visually-hidden {
@@ -684,6 +711,8 @@ code {
 @media (max-width: 700px) {
   .page {
     padding: 20px 16px 28px;
+    padding: max(20px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+      max(28px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
   }
 
   .site-header {
