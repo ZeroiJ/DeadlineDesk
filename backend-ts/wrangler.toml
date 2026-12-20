@@ -1,0 +1,11 @@
+name = "deadlinedesk-api-ts"
+main = "src/worker.ts"
+compatibility_date = "2026-12-19"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[vars]
+FIREWORKS_MODEL = "auto"
+FRONTEND_ORIGINS = "*"
