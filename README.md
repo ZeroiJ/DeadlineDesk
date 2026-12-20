@@ -38,13 +38,14 @@ Built for the **Fireworks Ultra-fast Buildathon** (Dec 14–20, 2026) with
 - **Two labelled modes** — **Fireworks `auto`** when the server key is set,
   and a deterministic **offline fallback** so demos work without a key.
 - **Clean web UI** — white + blue OpenMono design, mobile responsive.
-  Shows a **Next deadline** summary at a glance, task **search**, filter chips
-  (All / Needs confirmation / Confirmed / No deadline / Done), mark-done
-  persisted in browser, and **Ctrl/⌘ + Enter** to extract.
-- **Export & share** — **Add to calendar (.ics)**, **Copy clean list** to
-  clipboard, plus CSV and Markdown downloads — all generated client-side.
+  Paste box with Clear / Load sample notices / today date, summary counts,
+  filter chips (All / Needs confirmation / Confirmed / No deadline / Done),
+  task cards with subject, priority, deadline, relative date, status and
+  original source line, expandable duplicate source notices, and mark-done
+  persisted in browser `localStorage`.
+- **Export** — CSV and Markdown downloads generated client-side.
 - **Private by default** — no account, notices processed in memory and never
-  stored; done ticks stay in the browser's `localStorage`.
+  stored on a server; done ticks stay in the browser's `localStorage`.
 
 ## How messy notices become clean tasks
 
@@ -140,7 +141,7 @@ backend-ts/            TypeScript Cloudflare Worker backend (PRIMARY, deployed)
   scripts/parity_reference.py  parity oracle helper
 backend/               Python FastAPI reference implementation (parity / fallback)
 frontend/              React + Vite single-page app (deployed on Cloudflare)
-  src/                 App.jsx, api.js, lib.js, styles.css
+  src/                 App.jsx, api.js, styles.css
   public/fonts/        Self-hosted OpenMono woff2 files
 docs/                  api.md, architecture.md, date-verification.md, setup.md
 design-refs/           UI reference screenshots (Notion /product/dev)
@@ -288,9 +289,9 @@ all environment variables; `.env` is git-ignored.
 - [x] TypeScript Cloudflare Worker backend + 65 Vitest tests
 - [x] Python FastAPI reference backend + 56 pytest tests
 - [x] Offline parity between TS and Python on multiple reference dates
-- [x] React + Vite frontend with white/blue OpenMono UI, filters, search, next-deadline summary, mark-done
-- [x] Client-side exports: Add to calendar (.ics), Copy clean list, CSV, Markdown
-- [x] Ctrl/⌘ + Enter extract shortcut and privacy footer
+- [x] React + Vite frontend with white/blue OpenMono UI, filters, mark-done, duplicate source notices
+- [x] Client-side exports: CSV and Markdown
+- [x] Privacy note: no account, notices not stored on a server, done ticks in browser
 - [x] Public frontend deployed: https://deadlinedesk.zeroij.workers.dev
 - [x] Public Worker API deployed: https://deadlinedesk-api-ts.zeroij.workers.dev
 - [x] README, API docs, architecture, setup, and date-verification docs
