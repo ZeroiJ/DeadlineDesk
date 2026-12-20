@@ -467,7 +467,6 @@ export default function App() {
       <div className="page">
       <header className="site-header">
         <div className="brand-block">
-          <p className="panel-label">DeadlineDesk</p>
           <h1 className="wordmark">DeadlineDesk</h1>
           <p className="tagline">Messy college notices in. Clear, sorted deadlines out.</p>
           <p className="dateline">TODAY · {formatDateline(result?.today || today) || "—"}</p>

@@ -183,7 +183,7 @@ code {
 
 .panel-label {
   margin: 0 0 8px;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -384,7 +384,7 @@ code {
 .btn-small {
   min-height: 36px;
   padding: 7px 12px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
 }
 
 .filters {
@@ -397,7 +397,7 @@ code {
 .filter-btn {
   border: 1px solid var(--blue);
   padding: 8px 12px;
-  font-size: 0.74rem;
+  font-size: 0.76rem;
   font-weight: 500;
   background: var(--white);
   color: var(--blue);
@@ -450,7 +450,7 @@ code {
 
 .task-index {
   margin: 0 0 4px;
-  font-size: 0.7rem;
+  font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -497,7 +497,7 @@ code {
   align-items: center;
   border: 1px solid var(--blue);
   padding: 4px 8px;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   font-weight: 600;
   line-height: 1.4;
   text-transform: uppercase;
@@ -566,7 +566,7 @@ code {
 .source-label {
   margin: 0 0 6px;
   font-weight: 600;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
